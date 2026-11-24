@@ -9,8 +9,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import com.focusguard.core.domain.model.WebsitePause
 import com.focusguard.core.domain.repository.UsageRepository
 import com.focusguard.core.testing.FakeClockProvider
+import com.focusguard.core.testing.FakePauseRepository
 import com.focusguard.core.testing.FakeUsageRepository
 import io.mockk.coEvery
 import io.mockk.every
@@ -21,6 +23,7 @@ import io.mockk.slot
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -48,6 +51,7 @@ class MidnightResetWorkerTest {
     }
 
     private var usageRepository: UsageRepository = FakeUsageRepository()
+    private val pauseRepository = FakePauseRepository()
     private val clock = FakeClockProvider().apply { setNow(LocalDateTime.of(2026, 3, 31, 0, 0)) }
 
     private fun buildWorker(): MidnightResetWorker =
@@ -58,7 +62,7 @@ class MidnightResetWorkerTest {
                         appContext: Context,
                         workerClassName: String,
                         workerParameters: WorkerParameters,
-                    ): ListenableWorker = MidnightResetWorker(appContext, workerParameters, usageRepository, clock)
+                    ): ListenableWorker = MidnightResetWorker(appContext, workerParameters, usageRepository, pauseRepository, clock)
                 },
             ).build()
 
@@ -68,6 +72,19 @@ class MidnightResetWorkerTest {
             buildWorker().doWork()
 
             assertEquals(LocalDate.of(2026, 3, 1), (usageRepository as FakeUsageRepository).prunedBefore)
+        }
+
+    @Test
+    fun `doWork drops pauses older than two days and keeps recent ones`() =
+        runTest {
+            val now = clock.epochMillis()
+            val day = 24 * 60 * 60 * 1000L
+            pauseRepository.addPause(WebsitePause("old.com", now - 3 * day, now - 3 * day + 60_000))
+            pauseRepository.addPause(WebsitePause("new.com", now - day, now - day + 60_000))
+
+            buildWorker().doWork()
+
+            assertEquals(listOf("new.com"), pauseRepository.getPausesSince(0).first().map { it.domain })
         }
 
     @Test

@@ -10,6 +10,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.focusguard.core.data.local.FocusGuardDatabase
 import com.focusguard.core.data.local.dao.AppBlockRuleDao
+import com.focusguard.core.data.local.dao.PauseDao
 import com.focusguard.core.data.local.dao.UsageDao
 import com.focusguard.core.data.local.dao.WebBlockRuleDao
 import dagger.Module
@@ -40,6 +41,9 @@ object DatabaseModule {
 
     @Provides
     fun provideUsageDao(db: FocusGuardDatabase): UsageDao = db.usageDao()
+
+    @Provides
+    fun providePauseDao(db: FocusGuardDatabase): PauseDao = db.pauseDao()
 
     @Provides
     @Singleton

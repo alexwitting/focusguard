@@ -139,18 +139,15 @@ class UsageRepositoryImplTest {
         }
 
     @Test
-    fun `pruning drops usage, blocks and extensions before the cutoff and keeps the rest`() =
+    fun `pruning drops usage and blocks before the cutoff and keeps the rest`() =
         runTest {
             val old = today.minusDays(40)
-            val settings = SettingsRepositoryImpl(env.dataStore, env.db.usageDao())
             use("com.old", seconds = 600, date = old)
             use("com.new", seconds = 600, date = today.minusDays(5))
             clock.setNow(old.atTime(12, 0))
             repository.recordBlockedAttempt("com.old")
-            settings.recordExtensionTaken("com.old", old)
             clock.setNow(today.atTime(12, 0))
             repository.recordBlockedAttempt("com.new")
-            settings.recordExtensionTaken("com.new", today)
 
             repository.pruneBefore(today.minusDays(30))
 
@@ -158,7 +155,5 @@ class UsageRepositoryImplTest {
             assertEquals(listOf("com.new"), repository.getWeeklyAppBreakdown(today.minusDays(2)).first().map { it.packageName })
             assertEquals(0, repository.getBlockedAttempts(old).first())
             assertEquals(1, repository.getBlockedAttempts(today).first())
-            assertEquals(false, settings.hasTakenExtensionToday("com.old", old).first())
-            assertEquals(true, settings.hasTakenExtensionToday("com.new", today).first())
         }
 }

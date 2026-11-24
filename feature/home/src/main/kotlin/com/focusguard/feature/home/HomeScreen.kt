@@ -55,6 +55,8 @@ import com.focusguard.core.ui.formatMinutes
 import com.focusguard.core.ui.theme.extendedColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.abs
 
 @Composable
@@ -74,7 +76,7 @@ fun HomeScreen(
 
             state.loadError ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(title = "Couldn't load usage data", subtitle = "Try reopening the app")
+                    EmptyState(title = Copy.LOAD_FAILED)
                 }
 
             else -> HomeContent(state = state, onOpenSettings = onOpenSettings)
@@ -102,7 +104,7 @@ fun HomeContent(
     ) {
         item {
             ScreenTitle(
-                title = "Today",
+                title = Copy.TITLE,
                 overline = today.format(HEADER_DATE),
             ) {
                 ProtectionPill(operational = operational, onClick = onOpenSettings)
@@ -127,7 +129,7 @@ fun HomeContent(
 
         if (limitedApps.isNotEmpty()) {
             item {
-                AppSection(title = "Daily limits") {
+                AppSection(title = Copy.Sections.DAILY_LIMITS) {
                     limitedApps.forEachIndexed { index, summary ->
                         if (index > 0) RowDivider()
                         LimitRow(summary)
@@ -138,7 +140,7 @@ fun HomeContent(
 
         if (unlimitedApps.isNotEmpty()) {
             item {
-                AppSection(title = "Most used today") {
+                AppSection(title = Copy.Sections.MOST_USED) {
                     unlimitedApps.forEachIndexed { index, summary ->
                         if (index > 0) RowDivider()
                         UsageRow(summary)
@@ -148,7 +150,7 @@ fun HomeContent(
         } else if (limitedApps.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                    EmptyState(title = "No app usage recorded today yet")
+                    EmptyState(title = Copy.Sections.NO_USAGE)
                 }
             }
         }
@@ -157,7 +159,7 @@ fun HomeContent(
         if (weeklyApps.isNotEmpty()) {
             item {
                 val max = weeklyApps.maxOf { it.totalMinutes }
-                AppSection(title = "Top apps this week") {
+                AppSection(title = Copy.Sections.TOP_APPS) {
                     weeklyApps.forEachIndexed { index, summary ->
                         if (index > 0) RowDivider()
                         WeeklyAppRow(summary = summary, maxMinutes = max)
@@ -175,7 +177,7 @@ private fun ProtectionPill(
     operational: Boolean,
     onClick: () -> Unit,
 ) {
-    val label = if (operational) "Protected" else "Check setup"
+    val label = if (operational) Copy.PROTECTED else Copy.CHECK_SETUP
     StatusPill(
         text = label,
         icon = if (operational) Icons.Outlined.GppGood else Icons.Outlined.WarningAmber,
@@ -186,7 +188,7 @@ private fun ProtectionPill(
         modifier =
             Modifier
                 .clip(MaterialTheme.shapes.extraLarge)
-                .clickable(role = Role.Button, onClickLabel = "Open settings", onClick = onClick),
+                .clickable(role = Role.Button, onClickLabel = Copy.OPEN_SETTINGS, onClick = onClick),
     )
 }
 
@@ -208,8 +210,8 @@ private fun ServiceWarningCard(onFix: () -> Unit) {
         ) {
             Icon(Icons.Outlined.WarningAmber, contentDescription = null)
             Column(Modifier.weight(1f)) {
-                Text("Blocking is off", style = MaterialTheme.typography.titleMedium)
-                Text("Turn the accessibility service back on to block apps again.", style = MaterialTheme.typography.bodySmall)
+                Text(Copy.APP_BLOCKING_OFF, style = MaterialTheme.typography.titleMedium)
+                Text(Copy.ACCESSIBILITY_OFF, style = MaterialTheme.typography.bodySmall)
             }
             Button(
                 onClick = onFix,
@@ -218,7 +220,7 @@ private fun ServiceWarningCard(onFix: () -> Unit) {
                         containerColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.tertiaryContainer,
                     ),
-            ) { Text("Fix") }
+            ) { Text(Copy.FIX) }
         }
     }
 }
@@ -238,7 +240,7 @@ private fun SummaryCard(
 
     FocusCard(contentPadding = PaddingValues(20.dp)) {
         Text(
-            "Screen time",
+            Copy.Summary.SCREEN_TIME,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -251,20 +253,20 @@ private fun SummaryCard(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile(
                 value = blockedAttempts.toString(),
-                label = if (blockedAttempts == 1) "block today" else "blocks today",
+                label = if (blockedAttempts == 1) Copy.Summary.BLOCK_TODAY else Copy.Summary.BLOCKS_TODAY,
                 modifier = Modifier.weight(1f),
             )
             if (limitedApps.isNotEmpty()) {
                 val reached = limitedApps.count { it.totalMinutes >= (it.limitMinutes ?: Int.MAX_VALUE) }
                 StatTile(
-                    value = "$reached of ${limitedApps.size}",
-                    label = "limits reached",
+                    value = Copy.Summary.reachedOf(reached, limitedApps.size),
+                    label = Copy.Summary.LIMITS_REACHED,
                     modifier = Modifier.weight(1f),
                 )
             } else {
                 StatTile(
                     value = average?.let { formatMinutes(it) } ?: "—",
-                    label = "daily average",
+                    label = Copy.Summary.DAILY_AVERAGE,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -279,7 +281,7 @@ private fun AverageDelta(
 ) {
     val diff = today - average
     val under = diff <= 0
-    val text = if (under) "${formatMinutes(abs(diff))} under avg" else "${formatMinutes(diff)} over avg"
+    val text = if (under) Copy.Summary.underAverage(formatMinutes(abs(diff))) else Copy.Summary.overAverage(formatMinutes(diff))
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
@@ -321,10 +323,10 @@ private fun WeekSection(
     val tracked = dailyTotals.filter { it.totalMinutes > 0 }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text("This week", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(Copy.Sections.THIS_WEEK, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (tracked.isNotEmpty()) {
                 Text(
-                    "avg ${formatMinutes(tracked.sumOf { it.totalMinutes } / tracked.size)}",
+                    Copy.Sections.average(formatMinutes(tracked.sumOf { it.totalMinutes } / tracked.size)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -358,7 +360,11 @@ private fun WeeklyBarChart(
                         .weight(1f)
                         .fillMaxHeight()
                         .semantics(mergeDescendants = true) {
-                            contentDescription = "${total.date.dayOfWeek.name.lowercase()}: ${formatMinutes(total.totalMinutes)}"
+                            contentDescription =
+                                Copy.Sections.dayTotal(
+                                    total.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                                    formatMinutes(total.totalMinutes),
+                                )
                         },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom,
@@ -418,7 +424,7 @@ private fun LimitRow(summary: AppUsageSummary) {
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (reached) "Limit reached" else "${formatMinutes(limit - summary.totalMinutes)} left",
+                    text = if (reached) Copy.Sections.LIMIT_REACHED else Copy.Sections.left(formatMinutes(limit - summary.totalMinutes)),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (reached) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -13,18 +13,18 @@ class BedtimeSummaryTest {
 
     @Test
     fun `overnight window counts hours across midnight`() {
-        assertEquals("9 hours · ends the next morning", bedtimeSummary(edit(22, 0, 7, 0)))
+        assertEquals("9 hours · overnight", bedtimeSummary(edit(22, 0, 7, 0)))
     }
 
     @Test
     fun `same-day window with minutes`() {
-        assertEquals("1 h 30 min · ends the same day", bedtimeSummary(edit(13, 0, 14, 30)))
+        assertEquals("1 h 30 min", bedtimeSummary(edit(13, 0, 14, 30)))
     }
 
     @Test
     fun `singular hour and minutes-only lengths`() {
-        assertEquals("1 hour · ends the same day", bedtimeSummary(edit(9, 0, 10, 0)))
-        assertEquals("45 min · ends the next morning", bedtimeSummary(edit(23, 30, 0, 15)))
+        assertEquals("1 hour", bedtimeSummary(edit(9, 0, 10, 0)))
+        assertEquals("45 min · overnight", bedtimeSummary(edit(23, 30, 0, 15)))
     }
 
     @Test

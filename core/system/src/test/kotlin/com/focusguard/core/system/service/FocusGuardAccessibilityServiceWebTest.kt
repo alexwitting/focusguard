@@ -4,6 +4,7 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
 import com.focusguard.core.domain.model.BlockReason
 import com.focusguard.core.domain.model.WebBlockRule
+import com.focusguard.core.domain.model.WebsitePause
 import com.focusguard.core.system.engine.WebContentFilterEngine
 import com.focusguard.core.system.foreground.UsageStatsForegroundDetector
 import io.mockk.every
@@ -289,5 +290,54 @@ class FocusGuardAccessibilityServiceWebTest : AccessibilityServiceTestBase() {
 
             verify(exactly = 0) { detector.currentForegroundBrowser() }
             assertNull(FocusGuardAccessibilityService.instance)
+        }
+
+    @Test
+    fun `a paused site isn't closed, and is closed as soon as its pause ends`() =
+        runTest {
+            val noon = LocalDateTime.of(2026, 3, 10, 12, 0)
+            val noonMillis = noon.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            clockProvider.setNow(noon)
+            pauseRepository.addPause(WebsitePause("example.com", noonMillis, noonMillis + 15 * 60_000))
+            service.usageStatsForegroundDetector =
+                mockk { every { currentForegroundBrowser() } returns WebContentFilterEngine.CHROME }
+            connectWithBlockedExampleDotCom()
+            awaitField<List<WebsitePause>>("pausesCache") { it.isNotEmpty() }
+            shadowOf(service).setRootInActiveWindow(urlBarNode(chromeUrlBarId(), "https://example.com/feed"))
+
+            service.onAccessibilityEvent(windowStateChangedEvent(WebContentFilterEngine.CHROME))
+            assertNull(blockedOverlay())
+
+            clockProvider.setNow(noon.plusMinutes(15))
+            service.recheckBrowser()
+
+            assertEquals("example.com", blockedOverlay()?.getStringExtra(FocusGuardAccessibilityService.EXTRA_BLOCKED_LABEL))
+        }
+
+    @Test
+    fun `a pause on one site doesn't let another blocked site through`() =
+        runTest {
+            val noon = LocalDateTime.of(2026, 3, 10, 12, 0)
+            val noonMillis = noon.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            clockProvider.setNow(noon)
+            pauseRepository.addPause(WebsitePause("other.org", noonMillis, noonMillis + 15 * 60_000))
+            connectWithBlockedExampleDotCom()
+            awaitField<List<WebsitePause>>("pausesCache") { it.isNotEmpty() }
+            shadowOf(service).setRootInActiveWindow(urlBarNode(chromeUrlBarId(), "https://example.com/feed"))
+
+            service.onAccessibilityEvent(windowStateChangedEvent(WebContentFilterEngine.CHROME))
+
+            assertNotNull(blockedOverlay())
+        }
+
+    @Test
+    fun `re-checking does nothing when no browser is in front`() =
+        runTest {
+            connectWithBlockedExampleDotCom()
+            service.onAccessibilityEvent(windowStateChangedEvent(OTHER_APP))
+
+            service.recheckBrowser()
+
+            assertNull(blockedOverlay())
         }
 }

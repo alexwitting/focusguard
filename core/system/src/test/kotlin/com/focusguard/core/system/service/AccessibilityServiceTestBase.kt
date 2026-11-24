@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.focusguard.core.domain.model.AppBlockRule
 import com.focusguard.core.domain.model.ContentFilter
 import com.focusguard.core.domain.model.WebBlockRule
+import com.focusguard.core.domain.usecase.pause.GetWebsitePausesUseCase
 import com.focusguard.core.system.alarm.TimeLimitScheduler
 import com.focusguard.core.system.engine.AppBlockingEngine
 import com.focusguard.core.system.engine.ContentFilterEngine
@@ -17,6 +18,7 @@ import com.focusguard.core.system.foreground.UsageStatsForegroundDetector
 import com.focusguard.core.system.usage.UsageRecorder
 import com.focusguard.core.testing.FakeBlockRuleRepository
 import com.focusguard.core.testing.FakeClockProvider
+import com.focusguard.core.testing.FakePauseRepository
 import com.focusguard.core.testing.FakeSettingsRepository
 import com.focusguard.core.testing.FakeUsageRepository
 import com.focusguard.core.testing.FakeWebBlockRuleRepository
@@ -48,6 +50,8 @@ abstract class AccessibilityServiceTestBase {
 
     protected val clockProvider = FakeClockProvider()
 
+    protected val pauseRepository = FakePauseRepository()
+
     protected lateinit var service: FocusGuardAccessibilityService
 
     /** The service's own package: the module namespace under Robolectric, not the app's. */
@@ -73,6 +77,7 @@ abstract class AccessibilityServiceTestBase {
                 webContentFilterEngine = WebContentFilterEngine(DnsFilterEngine())
                 usageStatsForegroundDetector = mockk<UsageStatsForegroundDetector>(relaxed = true)
                 usageRecorder = mockk<UsageRecorder>(relaxed = true)
+                getWebsitePauses = GetWebsitePausesUseCase(this@AccessibilityServiceTestBase.pauseRepository, this@AccessibilityServiceTestBase.clockProvider)
             }
     }
 

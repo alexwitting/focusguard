@@ -2,6 +2,7 @@ package com.focusguard.core.system.engine
 
 import com.focusguard.core.domain.model.ContentFilter
 import com.focusguard.core.domain.model.WebBlockRule
+import com.focusguard.core.system.Copy
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,21 +36,21 @@ class ContentFilterEngine
             return when (packageName) {
                 INSTAGRAM ->
                     if (ContentFilter.REELS in activeFilters && signals.any(::isReelsSignal)) {
-                        Detection(ContentFilter.REELS, "Instagram Reels")
+                        Detection(ContentFilter.REELS, Copy.ContentFilters.REELS)
                     } else {
                         null
                     }
 
                 YOUTUBE ->
                     if (ContentFilter.SHORTS in activeFilters && signals.any(::isShortsSignal)) {
-                        Detection(ContentFilter.SHORTS, "YouTube Shorts")
+                        Detection(ContentFilter.SHORTS, Copy.ContentFilters.SHORTS)
                     } else {
                         null
                     }
 
                 TIKTOK, TIKTOK_GLOBAL ->
                     if (ContentFilter.TIKTOK_FYP in activeFilters) {
-                        Detection(ContentFilter.TIKTOK_FYP, "TikTok")
+                        Detection(ContentFilter.TIKTOK_FYP, Copy.ContentFilters.TIKTOK)
                     } else {
                         null
                     }

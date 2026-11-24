@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MoreTime
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +44,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,7 +63,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.focusguard.core.domain.model.ExtensionPolicy
+import com.focusguard.core.domain.model.PausePolicy
 import com.focusguard.core.ui.FocusCard
 import com.focusguard.core.ui.ListRow
 import com.focusguard.core.ui.RowDivider
@@ -80,8 +81,8 @@ private data class HealthItem(
     val badText: String,
     val fixLabel: String,
     val issueTitle: String,
-    val issueBody: String,
     val onFix: () -> Unit,
+    val issueBody: String? = null,
     /** Optional extras (the VPN) show as neutral when off and never count as a problem. */
     val optional: Boolean = false,
 )
@@ -120,25 +121,24 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         buildList {
             add(
                 HealthItem(
-                    label = "Accessibility service",
+                    label = Copy.Health.ACCESSIBILITY,
                     ok = state.systemHealth.accessibilityServiceActive,
-                    okText = "Running",
-                    badText = "Off",
-                    fixLabel = "Enable",
-                    issueTitle = "App blocking is off",
-                    issueBody = "Blocked apps will open until the accessibility service is on.",
+                    okText = Copy.Health.RUNNING,
+                    badText = Copy.OFF,
+                    fixLabel = Copy.TURN_ON,
+                    issueTitle = Copy.Health.ACCESSIBILITY_ISSUE,
                     onFix = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                 ),
             )
             add(
                 HealthItem(
-                    label = "Website blocking (VPN)",
+                    label = Copy.Health.VPN,
                     ok = state.systemHealth.vpnServiceActive,
-                    okText = "Running",
-                    badText = "Off",
-                    fixLabel = "Turn on",
-                    issueTitle = "Website blocking (VPN) is off",
-                    issueBody = "Optional. The browser scan blocks sites without it.",
+                    okText = Copy.Health.RUNNING,
+                    badText = Copy.OFF,
+                    fixLabel = Copy.TURN_ON,
+                    issueTitle = Copy.Health.VPN_ISSUE,
+                    issueBody = Copy.Health.VPN_ISSUE_BODY,
                     optional = true,
                     onFix = {
                         val consent = VpnService.prepare(context)
@@ -153,25 +153,24 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             )
             add(
                 HealthItem(
-                    label = "Usage access",
+                    label = Copy.Health.USAGE,
                     ok = state.permissions.usageStatsGranted,
-                    okText = "Granted",
-                    badText = "Not granted",
-                    fixLabel = "Fix",
-                    issueTitle = "Usage access is off",
-                    issueBody = "Daily limits and usage reports need it.",
+                    okText = Copy.Health.GRANTED,
+                    badText = Copy.Health.NOT_GRANTED,
+                    fixLabel = Copy.FIX,
+                    issueTitle = Copy.Health.USAGE_ISSUE,
+                    issueBody = Copy.Health.USAGE_ISSUE_BODY,
                     onFix = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                 ),
             )
             add(
                 HealthItem(
-                    label = "Battery optimisation",
+                    label = Copy.Health.BATTERY,
                     ok = state.permissions.batteryOptimizationIgnored,
-                    okText = "Unrestricted",
-                    badText = "Restricted",
-                    fixLabel = "Fix",
-                    issueTitle = "Android may pause FocusGuard",
-                    issueBody = "Blocking can stop while the screen is off.",
+                    okText = Copy.Health.UNRESTRICTED,
+                    badText = Copy.Health.RESTRICTED,
+                    fixLabel = Copy.FIX,
+                    issueTitle = Copy.Health.BATTERY_ISSUE,
                     onFix = {
                         context.startActivity(
                             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
@@ -184,13 +183,13 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(
                     HealthItem(
-                        label = "Exact alarms",
+                        label = Copy.Health.ALARMS,
                         ok = state.permissions.exactAlarmAllowed,
-                        okText = "Allowed",
-                        badText = "Not allowed",
-                        fixLabel = "Fix",
-                        issueTitle = "Exact alarms are off",
-                        issueBody = "Time limits may block a few minutes late.",
+                        okText = Copy.Health.ALLOWED,
+                        badText = Copy.Health.NOT_ALLOWED,
+                        fixLabel = Copy.FIX,
+                        issueTitle = Copy.Health.ALARMS_ISSUE,
+                        issueBody = Copy.Health.ALARMS_ISSUE_BODY,
                         onFix = { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)) },
                     ),
                 )
@@ -203,7 +202,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(start = ScreenGutter, end = ScreenGutter, top = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { ScreenTitle(title = "Settings") }
+            item { ScreenTitle(title = Copy.TITLE) }
 
             // Every flag reads false until the first load; don't show the summary before then.
             if (!state.isLoading) {
@@ -211,7 +210,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
 
             item {
-                Section("Protection") {
+                Section(Copy.PROTECTION) {
                     PinRow(
                         enabled = state.isPinEnabled,
                         onSetUp = { viewModel.onIntent(SettingsIntent.RequestSetPin) },
@@ -219,50 +218,44 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         onDisable = { viewModel.onIntent(SettingsIntent.RequestDisablePin) },
                     )
                     RowDivider()
+                    CooldownRow(state = state, onIntent = viewModel::onIntent)
+                    RowDivider()
                     val bedtime = state.bedtime
                     ManageRow(
                         icon = Icons.Outlined.Bedtime,
-                        title = "Bedtime",
+                        title = Copy.Bedtime.ROW,
                         subtitle =
                             bedtime?.let {
-                                "${formatClock(it.startHour, it.startMinute)} – " +
-                                    "${formatClock(it.endHour, it.endMinute)} · ${describeDays(it.days)}"
-                            } ?: "Not set",
+                                Copy.Bedtime.window(
+                                    formatClock(it.startHour, it.startMinute),
+                                    formatClock(it.endHour, it.endMinute),
+                                    describeDays(it.days),
+                                )
+                            } ?: Copy.Bedtime.NOT_SET,
                         configured = bedtime != null,
-                        setUpLabel = "Set up",
+                        setUpLabel = Copy.SET_UP,
                         menu =
                             listOf(
-                                "Edit" to { viewModel.onIntent(SettingsIntent.ShowBedtimeDialog) },
-                                "Turn off bedtime" to { viewModel.onIntent(SettingsIntent.ClearBedtime) },
+                                Copy.EDIT to { viewModel.onIntent(SettingsIntent.ShowBedtimeDialog) },
+                                Copy.Bedtime.TURN_OFF to { viewModel.onIntent(SettingsIntent.ClearBedtime) },
                             ),
                         onSetUp = { viewModel.onIntent(SettingsIntent.ShowBedtimeDialog) },
                     )
                     RowDivider()
-                    ListRow(
-                        title = "Extra ${ExtensionPolicy.MINUTES} minutes",
-                        subtitle = "Offer one extension per app per day when a limit runs out",
-                        leading = { RowIcon(Icons.Outlined.MoreTime) },
-                        trailing = {
-                            Switch(
-                                checked = state.gracePeriodEnabled,
-                                onCheckedChange = { viewModel.onIntent(SettingsIntent.SetGracePeriodEnabled(it)) },
-                            )
-                        },
-                    )
+                    PauseLengthRow(state = state, onIntent = viewModel::onIntent)
                     RowDivider()
                     ListRow(
-                        title = "Browser scan",
-                        subtitle = "Checks the address bar in your browser",
+                        title = Copy.BROWSER_SCAN,
                         leading = { RowIcon(Icons.Outlined.TravelExplore) },
                         trailing = {
                             when {
                                 state.isEnablingWebContentBlocking ->
                                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 state.webContentBlockingEnabled ->
-                                    Text("On", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                                    Text(Copy.ON, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                                 else ->
                                     OutlinedButton(onClick = { viewModel.onIntent(SettingsIntent.EnableWebContentBlocking) }) {
-                                        Text("Turn on")
+                                        Text(Copy.TURN_ON)
                                     }
                             }
                         },
@@ -271,7 +264,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
 
             item {
-                Section("System") {
+                Section(Copy.SYSTEM) {
                     health.forEachIndexed { index, item ->
                         if (index > 0) RowDivider()
                         HealthRow(item)
@@ -289,6 +282,75 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     if (state.showBedtimeDialog) {
         BedtimeDialog(state = state, onIntent = viewModel::onIntent)
     }
+
+    if (state.showCooldownConfirm) {
+        AlertDialog(
+            onDismissRequest = { viewModel.onIntent(SettingsIntent.DismissCooldownConfirm) },
+            title = { Text(Copy.Cooldown.CONFIRM_TITLE) },
+            text = {
+                Text(Copy.Cooldown.CONFIRM_BODY)
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.onIntent(SettingsIntent.ConfirmCooldownOn) }) { Text(Copy.TURN_ON) }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.onIntent(SettingsIntent.DismissCooldownConfirm) }) { Text(Copy.CANCEL) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CooldownRow(
+    state: SettingsState,
+    onIntent: (SettingsIntent) -> Unit,
+) {
+    ListRow(
+        title = Copy.Cooldown.ROW,
+        subtitle = state.cooldownSubtitle,
+        leading = { RowIcon(Icons.Outlined.HourglassTop) },
+        trailing = {
+            when {
+                !state.cooldown.enabled ->
+                    OutlinedButton(onClick = { onIntent(SettingsIntent.RequestCooldownOn) }) { Text(Copy.TURN_ON) }
+                state.cooldown.isSwitchingOff ->
+                    TextButton(onClick = { onIntent(SettingsIntent.CancelCooldownOff) }) { Text(Copy.CANCEL) }
+                else ->
+                    TextButton(onClick = { onIntent(SettingsIntent.RequestCooldownOff) }) { Text(Copy.TURN_OFF) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun PauseLengthRow(
+    state: SettingsState,
+    onIntent: (SettingsIntent) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ListRow(
+        title = Copy.Pause.ROW,
+        subtitle = if (state.isLocked) Copy.Pause.LOCKED else Copy.Pause.DAILY_LIMIT,
+        leading = { RowIcon(Icons.Outlined.PauseCircle) },
+        trailing = {
+            Box {
+                TextButton(onClick = { expanded = true }, enabled = !state.isLocked) {
+                    Text(Copy.Pause.minutes(state.pauseLengthMinutes))
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    PausePolicy.LENGTH_PRESETS_MINUTES.forEach { minutes ->
+                        DropdownMenuItem(
+                            text = { Text(Copy.Pause.minutes(minutes)) },
+                            onClick = {
+                                expanded = false
+                                if (minutes != state.pauseLengthMinutes) onIntent(SettingsIntent.SetPauseLength(minutes))
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    )
 }
 
 // ── Summary ───────────────────────────────────────────────────────────────────
@@ -313,27 +375,21 @@ private fun StatusSummary(issues: List<HealthItem>) {
                 Text(
                     text =
                         when {
-                            first == null -> "Everything is running"
+                            first == null -> Copy.Summary.ALL_GRANTED
                             issues.size == 1 -> first.issueTitle
-                            else -> "${issues.size} things need attention"
+                            else -> Copy.Summary.issues(issues.size)
                         },
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(
-                    text =
-                        when {
-                            first == null -> "Apps and websites are being blocked."
-                            issues.size == 1 -> first.issueBody
-                            else -> "Start with: ${first.issueTitle.replaceFirstChar { it.lowercase() }}."
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                first?.issueBody?.takeIf { issues.size == 1 }?.let { body ->
+                    Text(text = body, style = MaterialTheme.typography.bodySmall)
+                }
             }
             issues.firstOrNull()?.let { first ->
                 Button(
                     onClick = first.onFix,
                     colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container),
-                ) { Text("Fix") }
+                ) { Text(Copy.FIX) }
             }
         }
     }
@@ -366,11 +422,11 @@ private fun PinRow(
 ) {
     ManageRow(
         icon = Icons.Outlined.Lock,
-        title = "PIN lock",
-        subtitle = if (enabled) "On · needed to change any rule" else "Require a PIN to change rules",
+        title = Copy.Pin.ROW,
+        subtitle = if (enabled) Copy.ON else Copy.OFF,
         configured = enabled,
-        setUpLabel = "Set up",
-        menu = listOf("Change PIN" to onChange, "Turn off PIN" to onDisable),
+        setUpLabel = Copy.SET_UP,
+        menu = listOf(Copy.Pin.CHANGE to onChange, Copy.Pin.TURN_OFF to onDisable),
         onSetUp = onSetUp,
     )
 }
@@ -396,7 +452,7 @@ private fun ManageRow(
                 OutlinedButton(onClick = onSetUp) { Text(setUpLabel) }
             } else {
                 Box {
-                    OutlinedButton(onClick = { expanded = true }) { Text("Manage") }
+                    OutlinedButton(onClick = { expanded = true }) { Text(Copy.MANAGE) }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         menu.forEach { (label, action) ->
                             DropdownMenuItem(
@@ -436,7 +492,7 @@ private fun HealthRow(item: HealthItem) {
                 Text(item.badText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = item.onFix) { Text(item.fixLabel) }
             }
-            else -> TextButton(onClick = item.onFix) { Text("${item.badText} · ${item.fixLabel}") }
+            else -> TextButton(onClick = item.onFix) { Text(Copy.Health.statusAndFix(item.badText, item.fixLabel)) }
         }
     }
 }

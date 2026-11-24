@@ -7,7 +7,6 @@ import com.focusguard.core.domain.model.SystemHealth
 import com.focusguard.core.domain.usecase.settings.EnableWebContentBlockingUseCase
 import com.focusguard.core.domain.usecase.settings.GetSystemHealthUseCase
 import com.focusguard.core.domain.usecase.settings.GetWebContentBlockingEnabledUseCase
-import com.focusguard.core.domain.usecase.settings.RequestExtensionUseCase
 import com.focusguard.core.domain.usecase.usage.GetBlockedAttemptsUseCase
 import com.focusguard.core.domain.usecase.usage.GetDailyUsageUseCase
 import com.focusguard.core.domain.usecase.usage.GetWeeklyAppBreakdownUseCase
@@ -24,7 +23,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 
-/** The read-side use cases (usage reports, health) and the once-a-day extension. */
+/** The read-side use cases: usage reports, the browser scan setting and health. */
 class UsageAndSettingsTest {
     private val today = LocalDate.of(2026, 1, 15)
     private val clock = FakeClockProvider().apply { setNow(today.atTime(12, 0)) }
@@ -61,22 +60,6 @@ class UsageAndSettingsTest {
             assertTrue(GetDailyUsageUseCase(usage)(today).first().isEmpty())
             assertEquals(9, GetBlockedAttemptsUseCase(usage, clock)(yesterday).first())
             assertEquals(listOf(50), GetWeeklyTrendUseCase(usage, clock)(yesterday).first().map { it.totalMinutes })
-        }
-
-    @Test
-    fun `one extension per app per day, and only when extensions are allowed`() =
-        runTest {
-            val requestExtension = RequestExtensionUseCase(settings, clock)
-
-            assertFalse(requestExtension("com.a"), "extensions are off by default")
-
-            settings.setGracePeriodEnabled(true)
-            assertTrue(requestExtension("com.a"))
-            assertFalse(requestExtension("com.a"), "second extension the same day")
-            assertTrue(requestExtension("com.b"), "each app has its own")
-
-            clock.setNow(today.plusDays(1).atTime(9, 0))
-            assertTrue(requestExtension("com.a"), "a new day allows another")
         }
 
     @Test

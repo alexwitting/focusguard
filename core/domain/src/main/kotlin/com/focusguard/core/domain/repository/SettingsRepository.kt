@@ -2,23 +2,8 @@ package com.focusguard.core.domain.repository
 
 import com.focusguard.core.domain.model.TimeWindow
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalDate
 
 interface SettingsRepository {
-    fun isGracePeriodEnabled(): Flow<Boolean>
-
-    suspend fun setGracePeriodEnabled(enabled: Boolean)
-
-    fun hasTakenExtensionToday(
-        packageName: String,
-        date: LocalDate,
-    ): Flow<Boolean>
-
-    suspend fun recordExtensionTaken(
-        packageName: String,
-        date: LocalDate,
-    )
-
     fun getBedtime(): Flow<TimeWindow?>
 
     suspend fun setBedtime(window: TimeWindow?)

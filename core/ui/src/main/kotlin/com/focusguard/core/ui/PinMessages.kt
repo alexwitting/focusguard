@@ -13,11 +13,11 @@ fun PinAttemptResult.errorMessage(): String? =
         is PinAttemptResult.Success -> null
         is PinAttemptResult.Incorrect ->
             when {
-                attemptsLeft > WARN_AT_ATTEMPTS_LEFT -> "Incorrect PIN"
-                attemptsLeft == 1 -> "Incorrect PIN · 1 try left"
-                else -> "Incorrect PIN · $attemptsLeft tries left"
+                attemptsLeft > WARN_AT_ATTEMPTS_LEFT -> Copy.Pin.INCORRECT
+                attemptsLeft == 1 -> Copy.Pin.ONE_TRY_LEFT
+                else -> Copy.Pin.triesLeft(attemptsLeft)
             }
-        is PinAttemptResult.LockedOut -> "Too many tries. Try again in ${formatWait(retryInMillis)}"
+        is PinAttemptResult.LockedOut -> Copy.Pin.lockedOut(formatWait(retryInMillis))
     }
 
 /** "30s", "2 min" — rounded up so it never says "0s". */

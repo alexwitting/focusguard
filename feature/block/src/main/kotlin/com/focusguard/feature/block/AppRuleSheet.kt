@@ -54,11 +54,10 @@ import java.time.DayOfWeek
 
 private enum class StrategyOption(
     val title: String,
-    val description: String,
 ) {
-    ALWAYS("Always block", "Blocked at all times"),
-    TIME_LIMIT("Daily time limit", "Blocked once today's limit is used up"),
-    SCHEDULED("Allowed hours", "Blocked outside the hours you choose"),
+    ALWAYS(Copy.RuleSheet.ALWAYS),
+    TIME_LIMIT(Copy.RuleSheet.TIME_LIMIT),
+    SCHEDULED(Copy.RuleSheet.ALLOWED_HOURS),
 }
 
 private const val LIMIT_STEP_MINUTES = 5
@@ -114,7 +113,7 @@ internal fun AppStrategySheet(
                     Text(app.label, style = MaterialTheme.typography.titleLarge)
                     if (usedMinutes != null) {
                         Text(
-                            "${formatMinutes(usedMinutes)} used today",
+                            Copy.RuleSheet.usedToday(formatMinutes(usedMinutes)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -135,7 +134,7 @@ internal fun AppStrategySheet(
                     FocusCard {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TimeField(
-                                label = "Allowed from",
+                                label = Copy.RuleSheet.FROM,
                                 hour = startHour,
                                 minute = startMinute,
                                 onTimeChange = { h, m ->
@@ -145,7 +144,7 @@ internal fun AppStrategySheet(
                                 modifier = Modifier.weight(1f),
                             )
                             TimeField(
-                                label = "Until",
+                                label = Copy.RuleSheet.UNTIL,
                                 hour = endHour,
                                 minute = endMinute,
                                 onTimeChange = { h, m ->
@@ -160,7 +159,7 @@ internal fun AppStrategySheet(
                         if (emptyWindow) {
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                "Start and end times must differ.",
+                                Copy.RuleSheet.TIMES_MATCH,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -190,13 +189,13 @@ internal fun AppStrategySheet(
                             containerColor = MaterialTheme.colorScheme.onSurface,
                             contentColor = MaterialTheme.colorScheme.surface,
                         ),
-                ) { Text("Save rule") }
+                ) { Text(Copy.RuleSheet.SAVE) }
                 if (app.rule != null) {
                     TextButton(
                         onClick = onRemove,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
-                    ) { Text("Remove rule") }
+                    ) { Text(Copy.RuleSheet.REMOVE) }
                 }
             }
         }
@@ -227,10 +226,7 @@ private fun StrategyOptionCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(option.title, style = MaterialTheme.typography.titleMedium)
-                Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(option.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -245,15 +241,15 @@ private fun LimitStepper(
             OutlinedIconButton(
                 onClick = { onChange((minutes - LIMIT_STEP_MINUTES).coerceAtLeast(minOf(minutes, LIMIT_STEP_MINUTES))) },
                 modifier = Modifier.size(48.dp),
-            ) { Icon(Icons.Default.Remove, contentDescription = "Less time") }
+            ) { Icon(Icons.Default.Remove, contentDescription = Copy.RuleSheet.LESS_TIME) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(formatMinutes(minutes), style = MaterialTheme.typography.displayMedium)
-                Text("per day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(Copy.RuleSheet.PER_DAY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedIconButton(
                 onClick = { onChange((minutes + LIMIT_STEP_MINUTES).coerceAtMost(MAX_LIMIT_MINUTES)) },
                 modifier = Modifier.size(48.dp),
-            ) { Icon(Icons.Default.Add, contentDescription = "More time") }
+            ) { Icon(Icons.Default.Add, contentDescription = Copy.RuleSheet.MORE_TIME) }
         }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

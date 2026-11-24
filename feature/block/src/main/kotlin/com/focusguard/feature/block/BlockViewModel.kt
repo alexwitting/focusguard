@@ -11,6 +11,7 @@ import com.focusguard.core.domain.model.PinVerificationToken
 import com.focusguard.core.domain.model.WebBlockRule
 import com.focusguard.core.domain.model.WebDomain
 import com.focusguard.core.domain.time.ClockProvider
+import com.focusguard.core.domain.time.todayStartMillis
 import com.focusguard.core.domain.usecase.block.DeleteAppBlockRuleUseCase
 import com.focusguard.core.domain.usecase.block.DeleteWebBlockRuleUseCase
 import com.focusguard.core.domain.usecase.block.GetAllAppsWithRulesUseCase
@@ -19,6 +20,9 @@ import com.focusguard.core.domain.usecase.block.GetWebBlockRulesUseCase
 import com.focusguard.core.domain.usecase.block.SetContentFilterUseCase
 import com.focusguard.core.domain.usecase.block.UpsertAppBlockRuleUseCase
 import com.focusguard.core.domain.usecase.block.UpsertWebBlockRuleUseCase
+import com.focusguard.core.domain.usecase.cooldown.GetCooldownStateUseCase
+import com.focusguard.core.domain.usecase.pause.GetWebsitePausesUseCase
+import com.focusguard.core.domain.usecase.pause.StartWebsitePauseUseCase
 import com.focusguard.core.domain.usecase.pin.GetPinEnabledUseCase
 import com.focusguard.core.domain.usecase.pin.VerifyPinUseCase
 import com.focusguard.core.domain.usecase.settings.EnableWebContentBlockingUseCase
@@ -43,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -68,6 +73,9 @@ class BlockViewModel
         private val getWebContentBlockingEnabled: GetWebContentBlockingEnabledUseCase,
         private val enableWebContentBlocking: EnableWebContentBlockingUseCase,
         private val getSystemHealth: GetSystemHealthUseCase,
+        private val getCooldownState: GetCooldownStateUseCase,
+        private val getWebsitePauses: GetWebsitePausesUseCase,
+        private val startWebsitePause: StartWebsitePauseUseCase,
     ) : ViewModel() {
         private val _state = MutableStateFlow(BlockState())
         val state: StateFlow<BlockState> = _state.asStateFlow()
@@ -104,7 +112,7 @@ class BlockViewModel
                     // Ends the spinner and reports the error instead of leaving the flow dead.
                     Log.e(TAG, "Failed to load block list", e)
                     _state.update { it.copy(isLoading = false) }
-                    _effects.emit(BlockEffect.ShowSnackbar("Couldn't load your block list"))
+                    _effects.emit(BlockEffect.ShowSnackbar(Copy.Errors.LOAD_FAILED))
                 }.collect { data ->
                     _state.update {
                         it.copy(
@@ -121,6 +129,20 @@ class BlockViewModel
         }
 
         init {
+            viewModelScope.launch {
+                combine(getCooldownState(), getWebsitePauses(), clockTicker(), ::Triple)
+                    .catch { e -> Log.e(TAG, "Failed to load cooldown and pauses", e) }
+                    .collect { (cooldown, pauses, _) ->
+                        _state.update {
+                            it.copy(
+                                cooldown = cooldown,
+                                pauses = pauses,
+                                nowMillis = clockProvider.epochMillis(),
+                                todayStartMillis = clockProvider.todayStartMillis(),
+                            )
+                        }
+                    }
+            }
             viewModelScope.launch {
                 getSystemHealth
                     .observeSystemHealth()
@@ -148,6 +170,16 @@ class BlockViewModel
                 }
             }.flowOn(Dispatchers.Default)
                 .distinctUntilChanged()
+
+        // Ticks now, then every 30 seconds, so countdowns and lock state stay current.
+        private fun clockTicker(): Flow<Unit> =
+            flow {
+                while (true) {
+                    delay(CLOCK_TICK_MS)
+                    emit(Unit)
+                }
+            }.flowOn(Dispatchers.Default)
+                .onStart { emit(Unit) }
 
         fun onIntent(intent: BlockIntent) {
             when (intent) {
@@ -180,7 +212,14 @@ class BlockViewModel
                     viewModelScope.launch {
                         runCatching { enableWebContentBlocking() }.onFailure { e ->
                             Log.e(TAG, "Failed to enable browser scan", e)
-                            _effects.emit(BlockEffect.ShowSnackbar("Couldn't turn on the browser scan"))
+                            _effects.emit(BlockEffect.ShowSnackbar(Copy.Errors.SCAN_FAILED))
+                        }
+                    }
+                is BlockIntent.PauseWebsite ->
+                    viewModelScope.launch {
+                        runCatching { startWebsitePause(intent.domain) }.onFailure { e ->
+                            Log.e(TAG, "Failed to pause ${intent.domain}", e)
+                            _effects.emit(BlockEffect.ShowSnackbar(Copy.Errors.pauseFailed(intent.domain)))
                         }
                     }
                 is BlockIntent.DismissPinDialog -> {
@@ -197,7 +236,7 @@ class BlockViewModel
             val cleaned = WebDomain.normalize(domain)
             if (cleaned == null) {
                 viewModelScope.launch {
-                    _effects.emit(BlockEffect.ShowSnackbar("Enter a valid domain (e.g. instagram.com)"))
+                    _effects.emit(BlockEffect.ShowSnackbar(Copy.Websites.INVALID_DOMAIN))
                 }
                 return
             }
@@ -210,11 +249,15 @@ class BlockViewModel
         }
 
         private fun withPin(op: suspend (PinVerificationToken?) -> Unit) {
+            if (_state.value.copy(nowMillis = clockProvider.epochMillis()).isLocked) {
+                viewModelScope.launch { _effects.emit(BlockEffect.ShowSnackbar(COOLDOWN_LOCKED)) }
+                return
+            }
             if (!_state.value.isPinEnabled) {
                 viewModelScope.launch {
                     runCatching { op(null) }.onFailure { e ->
                         Log.e(TAG, "Operation failed", e)
-                        _effects.emit(BlockEffect.ShowSnackbar("Couldn't save the change"))
+                        _effects.emit(BlockEffect.ShowSnackbar(Copy.Errors.SAVE_FAILED))
                     }
                 }
             } else {
@@ -226,7 +269,7 @@ class BlockViewModel
         private fun handleSubmitPin() {
             val pin = _state.value.pinInput
             if (pin.length != 6) {
-                _state.update { it.copy(pinError = "Enter a 6-digit PIN") }
+                _state.update { it.copy(pinError = Copy.Errors.PIN_LENGTH) }
                 return
             }
             if (verifyingPin) return
@@ -239,7 +282,7 @@ class BlockViewModel
                 verifyingPin = false
                 val token = (result as? PinAttemptResult.Success)?.token
                 if (result == null) {
-                    _state.update { it.copy(pinError = "Couldn't check the PIN. Try again.", pinInput = "") }
+                    _state.update { it.copy(pinError = Copy.Errors.PIN_CHECK_FAILED, pinInput = "") }
                 } else if (token == null) {
                     _state.update { it.copy(pinError = result.errorMessage(), pinInput = "") }
                 } else {
@@ -249,7 +292,7 @@ class BlockViewModel
                     if (op != null) {
                         runCatching { op(token) }.onFailure { e ->
                             Log.e(TAG, "Operation failed after PIN", e)
-                            _effects.emit(BlockEffect.ShowSnackbar("Couldn't save the change"))
+                            _effects.emit(BlockEffect.ShowSnackbar(Copy.Errors.SAVE_FAILED))
                         }
                     }
                 }
@@ -259,5 +302,7 @@ class BlockViewModel
         private companion object {
             const val TAG = "BlockViewModel"
             const val DATE_CHECK_INTERVAL_MS = 60_000L
+            const val CLOCK_TICK_MS = 30_000L
+            const val COOLDOWN_LOCKED = Copy.COOLDOWN_ON
         }
     }

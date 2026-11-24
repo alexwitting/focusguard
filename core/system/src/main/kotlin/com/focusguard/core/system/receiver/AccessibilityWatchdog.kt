@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationCompat
 import com.focusguard.core.domain.repository.SettingsRepository
+import com.focusguard.core.system.Copy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -41,7 +42,7 @@ class AccessibilityWatchdog
 
         private fun postAlert(nm: NotificationManager) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Blocking alerts", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL_ID, Copy.Watchdog.CHANNEL, NotificationManager.IMPORTANCE_HIGH),
             )
             val pi =
                 PendingIntent.getActivity(
@@ -54,8 +55,7 @@ class AccessibilityWatchdog
                 NotificationCompat
                     .Builder(context, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                    .setContentTitle("FocusGuard blocking is off")
-                    .setContentText("Tap to turn the accessibility service back on")
+                    .setContentTitle(Copy.Watchdog.BLOCKING_OFF)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setContentIntent(pi)
                     .setOngoing(true)

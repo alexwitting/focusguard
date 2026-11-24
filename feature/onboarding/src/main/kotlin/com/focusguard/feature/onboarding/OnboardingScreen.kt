@@ -272,7 +272,7 @@ private fun StepIcon(
         if (granted) {
             Icon(
                 imageVector = Icons.Default.CheckCircle,
-                contentDescription = "Granted",
+                contentDescription = Copy.GRANTED,
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier =
                     Modifier
@@ -289,7 +289,7 @@ private fun GuideCard(
     note: String?,
 ) {
     FocusCard {
-        SectionLabel("On the next screen")
+        SectionLabel(Copy.ON_NEXT_SCREEN)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             steps.forEachIndexed { index, text ->
@@ -343,17 +343,14 @@ private fun RestrictedSettingHelp(onOpenAppInfo: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("Switch greyed out?", style = MaterialTheme.typography.titleMedium)
+                Text(Copy.Restricted.TITLE, style = MaterialTheme.typography.titleMedium)
             }
             Text(
-                text =
-                    "Android blocks this setting for apps installed outside an app store. " +
-                        "Open App info, tap ⋮ in the top corner, choose \"Allow restricted " +
-                        "settings\", then come back and try again.",
+                text = Copy.Restricted.BODY,
                 style = MaterialTheme.typography.bodyMedium,
             )
             OutlinedButton(onClick = onOpenAppInfo) {
-                Text("Open app info")
+                Text(Copy.Restricted.OPEN_APP_INFO)
             }
         }
     }
@@ -373,17 +370,17 @@ private fun StepActions(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
             step == OnboardingStep.WELCOME ->
-                Button(onClick = onNext, modifier = primaryModifier) { Text("Get started") }
+                Button(onClick = onNext, modifier = primaryModifier) { Text(Copy.GET_STARTED) }
 
             step == OnboardingStep.DONE ->
-                Button(onClick = onNext, modifier = primaryModifier) { Text("Start using FocusGuard") }
+                Button(onClick = onNext, modifier = primaryModifier) { Text(Copy.START) }
 
             isGranted ->
-                Button(onClick = onNext, modifier = primaryModifier) { Text("Continue") }
+                Button(onClick = onNext, modifier = primaryModifier) { Text(Copy.CONTINUE) }
 
             else -> {
                 Button(onClick = onGrant, modifier = primaryModifier) {
-                    Text(if (hasAttempted) "Try again" else "Open settings")
+                    Text(if (hasAttempted) Copy.TRY_AGAIN else Copy.OPEN_SETTINGS)
                 }
                 // After a first try, or on optional steps, offer a way past.
                 if (hasAttempted || optional) {
@@ -395,7 +392,7 @@ private fun StepActions(
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                     ) {
-                        Text(if (optional) "Skip for now" else "Continue anyway")
+                        Text(if (optional) Copy.SKIP else Copy.CONTINUE_ANYWAY)
                     }
                 }
             }
@@ -421,7 +418,7 @@ private fun StepProgress(currentStep: OnboardingStep) {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = "Step ${currentIndex + 1} of ${allSteps.size}" },
+                .semantics { contentDescription = Copy.step(currentIndex + 1, allSteps.size) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -447,7 +444,7 @@ private fun StepProgress(currentStep: OnboardingStep) {
             }
         }
         Text(
-            text = "${currentIndex + 1} of ${allSteps.size}",
+            text = Copy.progress(currentIndex + 1, allSteps.size),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -467,89 +464,52 @@ private data class StepMeta(
 private val STEP_META: Map<OnboardingStep, StepMeta> =
     mapOf(
         OnboardingStep.WELCOME to
-            StepMeta(
-                icon = Icons.Default.Shield,
-                title = "Welcome to FocusGuard",
-                description =
-                    "FocusGuard blocks apps, websites and short-video feeds. The next steps " +
-                        "set up the permissions it needs.",
-            ),
+            StepMeta(icon = Icons.Default.Shield, title = Copy.Welcome.TITLE, description = Copy.Welcome.BODY),
         OnboardingStep.ACCESSIBILITY to
             StepMeta(
                 icon = Icons.Default.Accessibility,
-                title = "Turn on the accessibility service",
-                description =
-                    "Lets FocusGuard see which app is open, so it can block it.",
-                privacyNote = "Reads only which app is open and the browser's address bar",
-                guide =
-                    listOf(
-                        "Open \"Installed apps\" (or \"Downloaded apps\")",
-                        "Tap FocusGuard",
-                        "Turn the switch on, then tap Allow",
-                    ),
+                title = Copy.Accessibility.TITLE,
+                description = Copy.Accessibility.BODY,
+                privacyNote = Copy.Accessibility.PRIVACY,
+                guide = listOf(Copy.Accessibility.OPEN_INSTALLED_APPS, Copy.Accessibility.TAP_APP, Copy.Accessibility.SWITCH_ON),
             ),
         OnboardingStep.USAGE_ACCESS to
             StepMeta(
                 icon = Icons.Default.QueryStats,
-                title = "Allow usage access",
-                description =
-                    "Lets FocusGuard see how long you spend in each app, to enforce daily " +
-                        "limits and build your weekly report.",
-                privacyNote = "Stays on this phone. Nothing is uploaded.",
-                guide =
-                    listOf(
-                        "Find FocusGuard in the list",
-                        "Turn on \"Permit usage access\"",
-                        "Press back to return here",
-                    ),
-                guideNote = "If FocusGuard isn't in the list, use the search icon.",
+                title = Copy.Usage.TITLE,
+                description = Copy.Usage.BODY,
+                privacyNote = Copy.Usage.PRIVACY,
+                guide = listOf(Copy.FIND_IN_LIST, Copy.Usage.TURN_ON, Copy.Usage.PRESS_BACK),
             ),
         OnboardingStep.BATTERY to
             StepMeta(
                 icon = Icons.Default.BatteryFull,
-                title = "Keep FocusGuard running",
-                description =
-                    "Stops Android pausing FocusGuard. Without this, blocking can stop while " +
-                        "the screen is off.",
-                guide = listOf("Tap Allow in the dialog that appears"),
-                guideNote =
-                    "No dialog? Go to Settings › Battery › Battery optimisation, find " +
-                        "FocusGuard and choose \"Don't optimise\".",
+                title = Copy.Battery.TITLE,
+                description = Copy.Battery.BODY,
+                guide = listOf(Copy.Battery.TAP_ALLOW),
+                guideNote = Copy.Battery.NO_DIALOG,
             ),
         OnboardingStep.VPN to
             StepMeta(
                 icon = Icons.Default.VpnKey,
-                title = "Block websites",
-                description =
-                    "Sets up a VPN on this phone that blocks lookups for the sites on your " +
-                        "list. Other lookups are sent to Cloudflare's DNS (1.1.1.1).",
-                privacyNote = "Only website lookups go through it, not your traffic",
-                guide = listOf("Tap OK in the dialog that appears"),
-                guideNote = "Optional. The browser scan blocks websites without it.",
+                title = Copy.Vpn.TITLE,
+                description = Copy.Vpn.BODY,
+                privacyNote = Copy.Vpn.PRIVACY,
+                guide = listOf(Copy.Vpn.TAP_OK),
+                guideNote = Copy.OPTIONAL,
                 optional = true,
             ),
         OnboardingStep.EXACT_ALARM to
             StepMeta(
                 icon = Icons.Default.Schedule,
-                title = "Allow exact alarms",
-                description =
-                    "Lets FocusGuard block an app as soon as its daily limit runs out.",
-                guide =
-                    listOf(
-                        "Find FocusGuard in the list",
-                        "Turn on \"Allow setting alarms and reminders\"",
-                    ),
-                guideNote = "Optional. Skip it if you don't use daily time limits.",
+                title = Copy.Alarms.TITLE,
+                description = Copy.Alarms.BODY,
+                guide = listOf(Copy.FIND_IN_LIST, Copy.Alarms.TURN_ON),
+                guideNote = Copy.OPTIONAL,
                 optional = true,
             ),
         OnboardingStep.DONE to
-            StepMeta(
-                icon = Icons.Default.Lock,
-                title = "Setup is done",
-                description =
-                    "Add apps and websites in Block. To stop rules being changed on impulse, " +
-                        "set a PIN in Settings.",
-            ),
+            StepMeta(icon = Icons.Default.Lock, title = Copy.Done.TITLE, description = Copy.Done.BODY),
     )
 
 private fun stepMeta(step: OnboardingStep): StepMeta = STEP_META.getValue(step)

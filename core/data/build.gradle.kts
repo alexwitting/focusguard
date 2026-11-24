@@ -8,6 +8,11 @@ plugins {
 
 android {
     namespace = "com.focusguard.core.data"
+    // Migration tests read the exported schemas.
+    sourceSets {
+        named("test") { assets.directories.add("$projectDir/schemas") }
+    }
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 ksp {
@@ -38,6 +43,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
+    testImplementation(libs.room.testing)
     testRuntimeOnly(libs.junit5.vintage.engine)
 }
 

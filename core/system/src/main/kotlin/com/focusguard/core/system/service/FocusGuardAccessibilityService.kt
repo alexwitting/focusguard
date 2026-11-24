@@ -12,14 +12,16 @@ import com.focusguard.core.domain.model.BlockDecision
 import com.focusguard.core.domain.model.BlockReason
 import com.focusguard.core.domain.model.BlockingStrategy
 import com.focusguard.core.domain.model.ContentFilter
-import com.focusguard.core.domain.model.ExtensionPolicy
 import com.focusguard.core.domain.model.TimeWindow
 import com.focusguard.core.domain.model.WebBlockRule
+import com.focusguard.core.domain.model.WebsitePause
 import com.focusguard.core.domain.repository.BlockRuleRepository
 import com.focusguard.core.domain.repository.SettingsRepository
 import com.focusguard.core.domain.repository.UsageRepository
 import com.focusguard.core.domain.repository.WebBlockRuleRepository
 import com.focusguard.core.domain.time.ClockProvider
+import com.focusguard.core.domain.usecase.pause.GetWebsitePausesUseCase
+import com.focusguard.core.system.Copy
 import com.focusguard.core.system.alarm.TimeLimitScheduler
 import com.focusguard.core.system.engine.AppBlockingEngine
 import com.focusguard.core.system.engine.ContentFilterEngine
@@ -32,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -65,11 +66,14 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
     @Inject lateinit var usageRecorder: UsageRecorder
 
+    @Inject lateinit var getWebsitePauses: GetWebsitePausesUseCase
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val rulesCache = AtomicReference<Map<String, AppBlockRule>>(emptyMap())
     private val activeFiltersCache = AtomicReference<Set<ContentFilter>>(emptySet())
     private val currentForegroundPkg = AtomicReference("")
     private val webBlockRulesCache = AtomicReference<List<WebBlockRule>>(emptyList())
+    private val pausesCache = AtomicReference<List<WebsitePause>>(emptyList())
     private val webContentBlockingEnabledCache = AtomicReference(false)
     private val lastWebScanAtMs = AtomicReference(0L)
     private val lastWebBlockAction = AtomicReference("" to 0L)
@@ -101,6 +105,11 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 .getWebBlockRules()
                 .flowOn(Dispatchers.IO)
                 .collect { rules -> webBlockRulesCache.set(rules) }
+        }
+        serviceScope.launch {
+            getWebsitePauses()
+                .flowOn(Dispatchers.IO)
+                .collect { pauses -> pausesCache.set(pauses) }
         }
         serviceScope.launch {
             settingsRepository
@@ -251,20 +260,14 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         // Bring recorded usage up to now; the poller only writes every ~15 minutes.
         runCatching { usageRecorder.recordUpToNow() }.onFailure { Log.w(TAG, "Usage refresh failed", it) }
         val used = usageRepository.getTodayUsageMinutes(pkg).toLong()
-        val extensionTaken =
-            settingsRepository
-                .hasTakenExtensionToday(pkg, clockProvider.today())
-                .first()
-        val effectiveLimit = strategy.dailyLimitMinutes + if (extensionTaken) ExtensionPolicy.MINUTES else 0
-        val effectiveRule = rule.copy(strategy = BlockingStrategy.TimeLimit(effectiveLimit))
-        val decision = blockingEngine.decide(effectiveRule, now, used, bedtime)
+        val decision = blockingEngine.decide(rule, now, used, bedtime)
         // The user may have left the app while usage was loading; its alarm was already
         // cancelled on that switch, so arming or blocking now would hit the wrong app.
         if (currentForegroundPkg.get() != pkg) return
         if (decision is BlockDecision.Block) {
             launchBlockedScreen(pkg, rule.label, decision.reason)
         } else {
-            val limitDelayMs = (effectiveLimit.toLong() - used) * MILLIS_PER_MINUTE
+            val limitDelayMs = (strategy.dailyLimitMinutes.toLong() - used) * MILLIS_PER_MINUTE
             val upcoming = blockingEngine.nextBlock(rule, now, bedtime)
             // One alarm per app: arm whichever comes first, the limit or bedtime.
             if (upcoming != null && upcoming.delay.toMillis() < limitDelayMs) {
@@ -287,7 +290,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     /** Navigates back out of the filtered feed, leaving the rest of the app usable. */
     private fun blockContentFilter(label: String) {
         performGlobalAction(GLOBAL_ACTION_BACK)
-        Toast.makeText(applicationContext, "$label is blocked", Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, Copy.ContentFilters.blocked(label), Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -296,10 +299,16 @@ class FocusGuardAccessibilityService : AccessibilityService() {
      * accessibility events and the backup poll call it.
      */
     private fun scanForBlockedWebsite(pkg: String): Boolean {
-        val rules = webBlockRulesCache.get()
+        val now = clockProvider.epochMillis()
+        val paused =
+            pausesCache
+                .get()
+                .filter { it.isActiveAt(now) }
+                .map { it.domain }
+                .toSet()
+        val rules = webBlockRulesCache.get().filter { it.domain !in paused }
         if (!webContentBlockingEnabledCache.get() || rules.isEmpty()) return false
 
-        val now = clockProvider.epochMillis()
         if (now - lastWebScanAtMs.get() < WEB_SCAN_THROTTLE_MS) return false
         lastWebScanAtMs.set(now)
 
@@ -343,6 +352,16 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         runCatching { startActivity(intent) }
+    }
+
+    /** Scans the browser in front now, skipping the throttle. Called when a website pause ends. */
+    fun recheckBrowser() {
+        val pkg =
+            usageStatsForegroundDetector.currentForegroundBrowser()
+                ?: currentForegroundPkg.get().takeIf { it in WebContentFilterEngine.KNOWN_BROWSERS }
+                ?: return
+        lastWebScanAtMs.set(0)
+        scanForBlockedWebsite(pkg)
     }
 
     override fun onInterrupt() = Unit

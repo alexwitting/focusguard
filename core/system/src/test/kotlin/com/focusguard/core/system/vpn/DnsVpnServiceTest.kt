@@ -5,11 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import com.focusguard.core.domain.model.WebBlockRule
+import com.focusguard.core.domain.model.WebsitePause
+import com.focusguard.core.domain.usecase.pause.GetWebsitePausesUseCase
 import com.focusguard.core.system.engine.ContentFilterEngine
 import com.focusguard.core.system.engine.DnsFilterEngine
+import com.focusguard.core.testing.FakeClockProvider
+import com.focusguard.core.testing.FakePauseRepository
 import com.focusguard.core.testing.FakeWebBlockRuleRepository
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -31,6 +36,7 @@ import org.xbill.DNS.Rcode
 import org.xbill.DNS.Record
 import org.xbill.DNS.Type
 import java.io.File
+import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.reflect.full.callSuspend
 import kotlin.reflect.full.declaredFunctions
@@ -44,6 +50,8 @@ import kotlin.reflect.jvm.isAccessible
 @RunWith(RobolectricTestRunner::class)
 class DnsVpnServiceTest {
     private val webBlockRuleRepository = FakeWebBlockRuleRepository()
+    private val pauseRepository = FakePauseRepository()
+    private val clock = FakeClockProvider().apply { setNow(LocalDateTime.of(2026, 3, 10, 12, 0)) }
     private lateinit var service: DnsVpnService
 
     @Before
@@ -54,6 +62,8 @@ class DnsVpnServiceTest {
                 dnsFilterEngine = DnsFilterEngine()
                 webBlockRuleRepository = this@DnsVpnServiceTest.webBlockRuleRepository
                 contentFilterEngine = ContentFilterEngine()
+                getWebsitePauses = GetWebsitePausesUseCase(this@DnsVpnServiceTest.pauseRepository, this@DnsVpnServiceTest.clock)
+                clockProvider = this@DnsVpnServiceTest.clock
             }
     }
 
@@ -311,7 +321,36 @@ class DnsVpnServiceTest {
         val notificationManager =
             service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         assertTrue(shadowOf(notificationManager).notificationChannels.isNotEmpty())
-        assertEquals("FocusGuard", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals("Website blocking is on", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
         assertTrue(notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
+    }
+
+    @Test
+    fun `a paused site's lookups go upstream until the pause ends, then are blocked again`() {
+        setRulesCache(listOf(WebBlockRule(domain = "blocked.example", enabled = true)))
+        val noonMillis = clock.epochMillis()
+        runBlocking { pauseRepository.addPause(WebsitePause("blocked.example", noonMillis, noonMillis + 15 * 60_000)) }
+        setPausesCache(runBlocking { pauseRepository.getPausesSince(0).first() })
+        var upstreamCalls = 0
+        service.upstream = { payload ->
+            upstreamCalls++
+            Message(payload).apply { header.setFlag(Flags.QR.toInt()) }.toWire()
+        }
+
+        val paused = runTunnel(buildDnsQueryPacket("blocked.example"))
+        assertEquals(Rcode.NOERROR, Message(paused.copyOfRange(28, paused.size)).header.rcode)
+        assertEquals(1, upstreamCalls)
+
+        clock.setNow(LocalDateTime.of(2026, 3, 10, 12, 15))
+        val afterPause = runTunnel(buildDnsQueryPacket("blocked.example"))
+        assertEquals(Rcode.NXDOMAIN, Message(afterPause.copyOfRange(28, afterPause.size)).header.rcode)
+        assertEquals(1, upstreamCalls)
+    }
+
+    private fun setPausesCache(pauses: List<WebsitePause>) {
+        val field = DnsVpnService::class.java.getDeclaredField("pausesCache")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(service) as AtomicReference<List<WebsitePause>>).set(pauses)
     }
 }

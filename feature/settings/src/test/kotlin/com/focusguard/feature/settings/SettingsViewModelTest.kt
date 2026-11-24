@@ -5,39 +5,23 @@ import com.focusguard.core.domain.model.PinVerificationToken
 import com.focusguard.core.domain.model.SystemHealth
 import com.focusguard.core.domain.model.TimeWindow
 import com.focusguard.core.domain.usecase.pin.DisablePinUseCase
-import com.focusguard.core.domain.usecase.pin.GetPinEnabledUseCase
 import com.focusguard.core.domain.usecase.pin.SetPinUseCase
-import com.focusguard.core.domain.usecase.pin.VerifyPinUseCase
 import com.focusguard.core.domain.usecase.settings.EnableWebContentBlockingUseCase
 import com.focusguard.core.domain.usecase.settings.GetBedtimeUseCase
-import com.focusguard.core.domain.usecase.settings.GetGracePeriodEnabledUseCase
-import com.focusguard.core.domain.usecase.settings.GetSystemHealthUseCase
-import com.focusguard.core.domain.usecase.settings.GetWebContentBlockingEnabledUseCase
 import com.focusguard.core.domain.usecase.settings.SetBedtimeUseCase
-import com.focusguard.core.domain.usecase.settings.SetGracePeriodEnabledUseCase
-import com.focusguard.core.testing.FakeClockProvider
-import com.focusguard.core.testing.FakePinRepository
-import com.focusguard.core.testing.FakeSettingsRepository
-import com.focusguard.core.testing.FakeSystemHealthRepository
-import com.focusguard.core.testing.MainDispatcherExtension
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.RegisterExtension
 import java.time.DayOfWeek
 
 /**
@@ -45,80 +29,7 @@ import java.time.DayOfWeek
  * The PIN-gate mechanics themselves are covered thoroughly by BlockViewModelTest; these focus on
  * what's different here: the PIN enable/disable transition, and bedtime set/clear gating.
  */
-class SettingsViewModelTest {
-    @JvmField
-    @RegisterExtension
-    val mainDispatcherExtension = MainDispatcherExtension()
-
-    private val systemHealthRepository = FakeSystemHealthRepository()
-    private val settingsRepository = FakeSettingsRepository()
-    private val pinRepository = FakePinRepository()
-
-    @BeforeEach
-    fun stubLog() {
-        // android.util.Log throws in plain JVM tests.
-        mockkStatic(android.util.Log::class)
-        every { android.util.Log.e(any(), any(), any()) } returns 0
-    }
-
-    @AfterEach
-    fun unstubLog() {
-        unmockkStatic(android.util.Log::class)
-    }
-
-    private fun createViewModel(
-        setBedtimeOverride: SetBedtimeUseCase? = null,
-        disablePinOverride: DisablePinUseCase? = null,
-        setPinOverride: SetPinUseCase? = null,
-        enableWebContentBlockingOverride: EnableWebContentBlockingUseCase? = null,
-        getGracePeriodOverride: GetGracePeriodEnabledUseCase? = null,
-        setGracePeriodOverride: SetGracePeriodEnabledUseCase? = null,
-    ): SettingsViewModel =
-        SettingsViewModel(
-            getSystemHealth = GetSystemHealthUseCase(systemHealthRepository),
-            getBedtime = GetBedtimeUseCase(settingsRepository),
-            setBedtime = setBedtimeOverride ?: SetBedtimeUseCase(settingsRepository, pinRepository, FakeClockProvider()),
-            verifyPin = VerifyPinUseCase(pinRepository, FakeClockProvider()),
-            setPin = setPinOverride ?: SetPinUseCase(pinRepository),
-            disablePin = disablePinOverride ?: DisablePinUseCase(pinRepository, FakeClockProvider()),
-            getPinEnabled = GetPinEnabledUseCase(pinRepository),
-            getWebContentBlockingEnabled = GetWebContentBlockingEnabledUseCase(settingsRepository),
-            enableWebContentBlocking = enableWebContentBlockingOverride ?: EnableWebContentBlockingUseCase(settingsRepository),
-            getGracePeriodEnabled = getGracePeriodOverride ?: GetGracePeriodEnabledUseCase(settingsRepository),
-            setGracePeriodEnabled = setGracePeriodOverride ?: SetGracePeriodEnabledUseCase(settingsRepository, pinRepository, FakeClockProvider()),
-        )
-
-    @Test
-    fun `turning on the extension without a PIN saves it straight away`() =
-        runTest {
-            val viewModel = createViewModel()
-
-            viewModel.onIntent(SettingsIntent.SetGracePeriodEnabled(true))
-            advanceUntilIdle()
-
-            assertTrue(settingsRepository.isGracePeriodEnabled().first())
-            assertTrue(viewModel.state.value.gracePeriodEnabled)
-        }
-
-    @Test
-    fun `turning on the extension with a PIN set asks for the PIN first, then saves`() =
-        runTest {
-            pinRepository.setPin("123456")
-            val viewModel = createViewModel()
-            advanceUntilIdle()
-
-            viewModel.onIntent(SettingsIntent.SetGracePeriodEnabled(true))
-            assertEquals(PinStep.VerifyOld, viewModel.state.value.pinStep)
-            assertFalse(settingsRepository.isGracePeriodEnabled().first())
-
-            viewModel.onIntent(SettingsIntent.PinInputChanged("123456"))
-            viewModel.onIntent(SettingsIntent.SubmitPin)
-            advanceUntilIdle()
-
-            assertTrue(settingsRepository.isGracePeriodEnabled().first())
-            assertEquals(PinStep.Hidden, viewModel.state.value.pinStep)
-        }
-
+class SettingsViewModelTest : SettingsViewModelTestBase() {
     @Test
     fun `setting a PIN via RequestSetPin enables it`() =
         runTest {
@@ -151,7 +62,7 @@ class SettingsViewModelTest {
             viewModel.onIntent(SettingsIntent.SubmitPin)
 
             assertEquals(PinStep.EnterNew, viewModel.state.value.pinStep)
-            assertEquals("PINs didn't match, try again", viewModel.state.value.pinError)
+            assertEquals("PINs didn't match", viewModel.state.value.pinError)
             assertFalse(viewModel.state.value.isPinEnabled)
         }
 
@@ -238,7 +149,7 @@ class SettingsViewModelTest {
             viewModel.effects.test {
                 viewModel.onIntent(SettingsIntent.SaveBedtime)
 
-                assertEquals(SettingsEffect.ShowSnackbar("Bedtime needs different start and end times"), awaitItem())
+                assertEquals(SettingsEffect.ShowSnackbar("Start and end can't match"), awaitItem())
             }
             assertTrue(viewModel.state.value.showBedtimeDialog)
             assertNull(settingsRepository.getBedtime().first())
@@ -257,7 +168,7 @@ class SettingsViewModelTest {
             viewModel.onIntent(SettingsIntent.SubmitPin)
 
             assertEquals(PinStep.VerifyOld, viewModel.state.value.pinStep)
-            assertEquals("Couldn't check the PIN. Try again.", viewModel.state.value.pinError)
+            assertEquals("Couldn't check PIN", viewModel.state.value.pinError)
             assertNull(settingsRepository.getBedtime().first())
         }
 
@@ -662,55 +573,11 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `a wrong PIN leaves the extension setting unchanged`() =
-        runTest {
-            pinRepository.setPin("123456")
-            val viewModel = createViewModel()
-            advanceUntilIdle()
-
-            viewModel.onIntent(SettingsIntent.SetGracePeriodEnabled(true))
-            viewModel.onIntent(SettingsIntent.PinInputChanged("000000"))
-            viewModel.onIntent(SettingsIntent.SubmitPin)
-            advanceUntilIdle()
-
-            assertEquals("Incorrect PIN", viewModel.state.value.pinError)
-            assertFalse(settingsRepository.isGracePeriodEnabled().first())
-        }
-
-    @Test
-    fun `turning the extension off also goes through the PIN when one is set`() =
-        runTest {
-            settingsRepository.setGracePeriodEnabled(true)
-            pinRepository.setPin("123456")
-            val viewModel = createViewModel()
-            advanceUntilIdle()
-
-            viewModel.onIntent(SettingsIntent.SetGracePeriodEnabled(false))
-            viewModel.onIntent(SettingsIntent.PinInputChanged("123456"))
-            viewModel.onIntent(SettingsIntent.SubmitPin)
-            advanceUntilIdle()
-
-            assertFalse(settingsRepository.isGracePeriodEnabled().first())
-        }
-
-    @Test
-    fun `a failed extension change says so`() =
-        runTest {
-            val failing = mockk<SetGracePeriodEnabledUseCase> { coEvery { this@mockk(any(), any()) } throws IllegalStateException("disk") }
-            val viewModel = createViewModel(setGracePeriodOverride = failing)
-
-            viewModel.effects.test {
-                viewModel.onIntent(SettingsIntent.SetGracePeriodEnabled(true))
-                assertEquals(SettingsEffect.ShowSnackbar("Couldn't change the extension setting"), awaitItem())
-            }
-        }
-
-    @Test
     fun `a failed load stops the spinner instead of hanging`() =
         runTest {
-            val failing = mockk<GetGracePeriodEnabledUseCase> { every { this@mockk() } returns flow { throw IllegalStateException("db") } }
+            val failing = mockk<GetBedtimeUseCase> { every { this@mockk() } returns flow { throw IllegalStateException("db") } }
 
-            val viewModel = createViewModel(getGracePeriodOverride = failing)
+            val viewModel = createViewModel(getBedtimeOverride = failing)
 
             assertFalse(viewModel.state.value.isLoading)
         }
