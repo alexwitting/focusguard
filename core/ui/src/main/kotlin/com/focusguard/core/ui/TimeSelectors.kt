@@ -58,7 +58,7 @@ fun TimeField(
             modifier
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(role = Role.Button, onClickLabel = "Change $label") { showPicker = true }
+                .clickable(role = Role.Button, onClickLabel = Copy.change(label)) { showPicker = true }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -80,9 +80,9 @@ fun TimeField(
                 TextButton(onClick = {
                     onTimeChange(pickerState.hour, pickerState.minute)
                     showPicker = false
-                }) { Text("OK") }
+                }) { Text(Copy.OK) }
             },
-            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text(Copy.CANCEL) } },
         )
     }
 }
@@ -135,9 +135,9 @@ fun DayOfWeekPicker(
 fun describeDays(days: Set<DayOfWeek>): String {
     val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
     return when (days) {
-        DayOfWeek.entries.toSet() -> "Every day"
-        DayOfWeek.entries.toSet() - weekend -> "Weekdays"
-        weekend -> "Weekends"
+        DayOfWeek.entries.toSet() -> Copy.Days.EVERY_DAY
+        DayOfWeek.entries.toSet() - weekend -> Copy.Days.WEEKDAYS
+        weekend -> Copy.Days.WEEKENDS
         else ->
             DayOfWeek.entries
                 .filter { it in days }

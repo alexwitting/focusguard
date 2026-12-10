@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.focusguard.Copy
 import kotlinx.serialization.Serializable
 
 @Serializable data object OnboardingRoute
@@ -23,7 +24,7 @@ data class TopLevelDestination(
 
 val TOP_LEVEL_DESTINATIONS =
     listOf(
-        TopLevelDestination(HomeRoute, Icons.Outlined.BarChart, "Today"),
-        TopLevelDestination(BlockRoute, Icons.Outlined.Block, "Block"),
-        TopLevelDestination(SettingsRoute, Icons.Outlined.Tune, "Settings"),
+        TopLevelDestination(HomeRoute, Icons.Outlined.BarChart, Copy.Nav.TODAY),
+        TopLevelDestination(BlockRoute, Icons.Outlined.Block, Copy.Nav.BLOCK),
+        TopLevelDestination(SettingsRoute, Icons.Outlined.Tune, Copy.Nav.SETTINGS),
     )

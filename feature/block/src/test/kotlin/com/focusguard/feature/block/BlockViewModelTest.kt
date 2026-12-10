@@ -4,6 +4,8 @@ import app.cash.turbine.test
 import com.focusguard.core.domain.model.AppBlockRule
 import com.focusguard.core.domain.model.BlockingStrategy
 import com.focusguard.core.domain.model.ContentFilter
+import com.focusguard.core.domain.model.CooldownState
+import com.focusguard.core.domain.model.PauseStatus
 import com.focusguard.core.domain.model.SystemHealth
 import com.focusguard.core.domain.model.WebBlockRule
 import com.focusguard.core.domain.usecase.block.DeleteAppBlockRuleUseCase
@@ -14,6 +16,9 @@ import com.focusguard.core.domain.usecase.block.GetWebBlockRulesUseCase
 import com.focusguard.core.domain.usecase.block.SetContentFilterUseCase
 import com.focusguard.core.domain.usecase.block.UpsertAppBlockRuleUseCase
 import com.focusguard.core.domain.usecase.block.UpsertWebBlockRuleUseCase
+import com.focusguard.core.domain.usecase.cooldown.GetCooldownStateUseCase
+import com.focusguard.core.domain.usecase.pause.GetWebsitePausesUseCase
+import com.focusguard.core.domain.usecase.pause.StartWebsitePauseUseCase
 import com.focusguard.core.domain.usecase.pin.GetPinEnabledUseCase
 import com.focusguard.core.domain.usecase.pin.VerifyPinUseCase
 import com.focusguard.core.domain.usecase.settings.EnableWebContentBlockingUseCase
@@ -22,12 +27,15 @@ import com.focusguard.core.domain.usecase.settings.GetWebContentBlockingEnabledU
 import com.focusguard.core.domain.usecase.usage.GetDailyUsageUseCase
 import com.focusguard.core.testing.FakeBlockRuleRepository
 import com.focusguard.core.testing.FakeClockProvider
+import com.focusguard.core.testing.FakeCooldownRepository
+import com.focusguard.core.testing.FakePauseRepository
 import com.focusguard.core.testing.FakePinRepository
 import com.focusguard.core.testing.FakeSettingsRepository
 import com.focusguard.core.testing.FakeSystemHealthRepository
 import com.focusguard.core.testing.FakeUsageRepository
 import com.focusguard.core.testing.FakeWebBlockRuleRepository
 import com.focusguard.core.testing.MainDispatcherExtension
+import com.focusguard.core.ui.formatClockAt
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -46,6 +54,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * Sociable tests: real [BlockViewModel] + real UseCases wired to the `Fake*Repository`
@@ -63,6 +73,8 @@ class BlockViewModelTest {
     private val clockProvider = FakeClockProvider()
     private val settingsRepository = FakeSettingsRepository()
     private val systemHealthRepository = FakeSystemHealthRepository()
+    private val cooldownRepository = FakeCooldownRepository()
+    private val pauseRepository = FakePauseRepository()
 
     @BeforeEach
     fun stubLog() {
@@ -86,18 +98,21 @@ class BlockViewModelTest {
             getAllAppsWithRules = getAllAppsOverride ?: GetAllAppsWithRulesUseCase(blockRuleRepository),
             getWebBlockRules = GetWebBlockRulesUseCase(webBlockRuleRepository),
             getContentFilters = GetContentFiltersUseCase(webBlockRuleRepository),
-            upsertAppBlockRule = UpsertAppBlockRuleUseCase(blockRuleRepository, pinRepository, FakeClockProvider()),
-            deleteAppBlockRule = DeleteAppBlockRuleUseCase(blockRuleRepository, pinRepository, FakeClockProvider()),
-            upsertWebBlockRule = upsertWebOverride ?: UpsertWebBlockRuleUseCase(webBlockRuleRepository, pinRepository, FakeClockProvider()),
-            deleteWebBlockRule = DeleteWebBlockRuleUseCase(webBlockRuleRepository, pinRepository, FakeClockProvider()),
-            setContentFilter = SetContentFilterUseCase(webBlockRuleRepository, pinRepository, FakeClockProvider()),
-            verifyPin = VerifyPinUseCase(pinRepository, FakeClockProvider()),
+            upsertAppBlockRule = UpsertAppBlockRuleUseCase(blockRuleRepository, pinRepository, cooldownRepository, clockProvider),
+            deleteAppBlockRule = DeleteAppBlockRuleUseCase(blockRuleRepository, pinRepository, cooldownRepository, clockProvider),
+            upsertWebBlockRule = upsertWebOverride ?: UpsertWebBlockRuleUseCase(webBlockRuleRepository, pinRepository, cooldownRepository, clockProvider),
+            deleteWebBlockRule = DeleteWebBlockRuleUseCase(webBlockRuleRepository, pinRepository, cooldownRepository, clockProvider),
+            setContentFilter = SetContentFilterUseCase(webBlockRuleRepository, pinRepository, cooldownRepository, clockProvider),
+            verifyPin = VerifyPinUseCase(pinRepository, clockProvider),
             getPinEnabled = GetPinEnabledUseCase(pinRepository),
             getDailyUsage = GetDailyUsageUseCase(usageRepository),
             clockProvider = clockProvider,
             getWebContentBlockingEnabled = GetWebContentBlockingEnabledUseCase(settingsRepository),
             enableWebContentBlocking = enableScanOverride ?: EnableWebContentBlockingUseCase(settingsRepository),
             getSystemHealth = GetSystemHealthUseCase(systemHealthRepository),
+            getCooldownState = GetCooldownStateUseCase(cooldownRepository),
+            getWebsitePauses = GetWebsitePausesUseCase(pauseRepository, clockProvider),
+            startWebsitePause = StartWebsitePauseUseCase(pauseRepository, clockProvider),
         )
 
     @Test
@@ -180,7 +195,7 @@ class BlockViewModelTest {
             viewModel.onIntent(BlockIntent.PinInputChanged("123456"))
             viewModel.onIntent(BlockIntent.SubmitPin)
 
-            assertEquals("Couldn't check the PIN. Try again.", viewModel.state.value.pinError)
+            assertEquals("Couldn't check PIN", viewModel.state.value.pinError)
             assertTrue(viewModel.state.value.pinRequired)
             assertNull(blockRuleRepository.getAppBlockRule("com.app").first())
         }
@@ -223,7 +238,7 @@ class BlockViewModelTest {
             viewModel.effects.test {
                 viewModel.onIntent(BlockIntent.AddWebRule("notadomain", blockSubdomains = true))
                 assertEquals(
-                    BlockEffect.ShowSnackbar("Enter a valid domain (e.g. instagram.com)"),
+                    BlockEffect.ShowSnackbar("Not a valid domain"),
                     awaitItem(),
                 )
             }
@@ -443,5 +458,130 @@ class BlockViewModelTest {
                 assertEquals(BlockEffect.ShowSnackbar("Couldn't turn on the browser scan"), awaitItem())
             }
             assertTrue(viewModel.state.value.websitesUnprotected)
+        }
+
+    // ── Cooldown and website pause ────────────────────────────────────────────
+
+    private val noon = LocalDateTime.of(2026, 3, 10, 12, 0)
+
+    private fun millis(at: LocalDateTime) = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test
+    fun `with cooldown on, no block-list change goes through, even with the PIN set, and the screen says why`() =
+        runTest {
+            pinRepository.setPin("123456")
+            blockRuleRepository.setRules(AppBlockRule(packageName = "com.app", label = "App", strategy = BlockingStrategy.AlwaysBlock))
+            webBlockRuleRepository.setRules(WebBlockRule(domain = "reddit.com"))
+            cooldownRepository.setCooldown(CooldownState(enabled = true))
+            val viewModel = createViewModel()
+            val locked = BlockEffect.ShowSnackbar("Cooldown is on")
+
+            assertTrue(viewModel.state.value.isLocked)
+            assertEquals("Cooldown is on", viewModel.state.value.cooldownNote)
+            viewModel.effects.test {
+                viewModel.onIntent(BlockIntent.SetAppStrategy("com.app", "App", BlockingStrategy.TimeLimit(30)))
+                assertEquals(locked, awaitItem())
+                viewModel.onIntent(BlockIntent.RemoveAppRule("com.app"))
+                assertEquals(locked, awaitItem())
+                viewModel.onIntent(BlockIntent.AddWebRule("youtube.com", blockSubdomains = true))
+                assertEquals(locked, awaitItem())
+                viewModel.onIntent(BlockIntent.RemoveWebRule("reddit.com"))
+                assertEquals(locked, awaitItem())
+                viewModel.onIntent(BlockIntent.ToggleContentFilter(ContentFilter.REELS, enabled = true))
+                assertEquals(locked, awaitItem())
+            }
+            assertFalse(viewModel.state.value.pinRequired)
+            assertEquals(BlockingStrategy.AlwaysBlock, blockRuleRepository.getAppBlockRule("com.app").first()?.strategy)
+            assertEquals(
+                listOf("reddit.com"),
+                viewModel.state.value.webRules
+                    .map { it.domain },
+            )
+            assertTrue(
+                viewModel.state.value.activeFilters
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `while cooldown turns off, the note counts down and the list stays locked`() =
+        runTest {
+            clockProvider.setNow(noon)
+            cooldownRepository.setCooldown(CooldownState(enabled = true, switchOffRequestedAtMillis = millis(noon.minusHours(6))))
+
+            val viewModel = createViewModel()
+
+            assertTrue(viewModel.state.value.isLocked)
+            assertEquals("Cooldown turns off in 18 h.", viewModel.state.value.cooldownNote)
+        }
+
+    @Test
+    fun `with cooldown off there's no note`() =
+        runTest {
+            val viewModel = createViewModel()
+
+            assertFalse(viewModel.state.value.isLocked)
+            assertNull(viewModel.state.value.cooldownNote)
+        }
+
+    @Test
+    fun `pausing a website lets it through for the pause length, then the 4-hour gap starts`() =
+        runTest {
+            clockProvider.setNow(noon)
+            webBlockRuleRepository.setRules(WebBlockRule(domain = "reddit.com"))
+            val viewModel = createViewModel()
+            assertEquals(PauseStatus.Available, viewModel.state.value.pauseStatus("reddit.com"))
+            assertNull(viewModel.state.value.pauseLabel("reddit.com"))
+
+            viewModel.onIntent(BlockIntent.PauseWebsite("reddit.com"))
+            assertEquals("Paused · 15 min left", viewModel.state.value.pauseLabel("reddit.com"))
+
+            clockProvider.setNow(noon.plusMinutes(15))
+            val later = createViewModel()
+            assertEquals("Next pause at ${formatClockAt(millis(noon.plusMinutes(15).plusHours(4)))}", later.state.value.pauseLabel("reddit.com"))
+        }
+
+    @Test
+    fun `after two pauses a website has none left today`() =
+        runTest {
+            clockProvider.setNow(noon)
+            webBlockRuleRepository.setRules(WebBlockRule(domain = "reddit.com"))
+            val viewModel = createViewModel()
+
+            viewModel.onIntent(BlockIntent.PauseWebsite("reddit.com"))
+            clockProvider.setNow(noon.plusMinutes(15).plusHours(4))
+            viewModel.onIntent(BlockIntent.PauseWebsite("reddit.com"))
+            clockProvider.setNow(noon.plusHours(5))
+
+            val later = createViewModel()
+            assertEquals(PauseStatus.NoneLeftToday, later.state.value.pauseStatus("reddit.com"))
+            assertEquals("No pauses left today", later.state.value.pauseLabel("reddit.com"))
+        }
+
+    @Test
+    fun `pausing still works with cooldown on, without the PIN`() =
+        runTest {
+            pinRepository.setPin("123456")
+            cooldownRepository.setCooldown(CooldownState(enabled = true))
+            webBlockRuleRepository.setRules(WebBlockRule(domain = "reddit.com"))
+            val viewModel = createViewModel()
+
+            viewModel.onIntent(BlockIntent.PauseWebsite("reddit.com"))
+
+            assertFalse(viewModel.state.value.pinRequired)
+            assertTrue(viewModel.state.value.pauseStatus("reddit.com") is PauseStatus.Active)
+        }
+
+    @Test
+    fun `a site that's already paused says so instead of pausing again`() =
+        runTest {
+            clockProvider.setNow(noon)
+            val viewModel = createViewModel()
+            viewModel.onIntent(BlockIntent.PauseWebsite("reddit.com"))
+
+            viewModel.effects.test {
+                viewModel.onIntent(BlockIntent.PauseWebsite("reddit.com"))
+                assertEquals(BlockEffect.ShowSnackbar("Couldn't pause reddit.com"), awaitItem())
+            }
         }
 }

@@ -14,14 +14,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.DayOfWeek
-import java.time.LocalDate
 
-/** Settings in a real DataStore file; extensions in a real Room database. */
+/** Settings in a real DataStore file. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SettingsRepositoryImplTest {
     private val env = DataTestEnvironment()
-    private val repository = SettingsRepositoryImpl(env.dataStore, env.db.usageDao())
+    private val repository = SettingsRepositoryImpl(env.dataStore)
 
     @After
     fun tearDown() = env.close()
@@ -29,7 +28,6 @@ class SettingsRepositoryImplTest {
     @Test
     fun `a fresh install has every setting off and no bedtime`() =
         runTest {
-            assertFalse(repository.isGracePeriodEnabled().first())
             assertFalse(repository.isOnboardingComplete().first())
             assertFalse(repository.isWebContentBlockingEnabled().first())
             assertNull(repository.getBedtime().first())
@@ -38,15 +36,10 @@ class SettingsRepositoryImplTest {
     @Test
     fun `settings are saved and read back`() =
         runTest {
-            repository.setGracePeriodEnabled(true)
             repository.setOnboardingComplete()
             repository.enableWebContentBlocking()
-            assertTrue(repository.isGracePeriodEnabled().first())
             assertTrue(repository.isOnboardingComplete().first())
             assertTrue(repository.isWebContentBlockingEnabled().first())
-
-            repository.setGracePeriodEnabled(false)
-            assertFalse(repository.isGracePeriodEnabled().first())
         }
 
     @Test
@@ -59,17 +52,5 @@ class SettingsRepositoryImplTest {
 
             repository.setBedtime(null)
             assertNull(repository.getBedtime().first())
-        }
-
-    @Test
-    fun `an extension counts for that app on that day only`() =
-        runTest {
-            val day = LocalDate.of(2026, 1, 15)
-
-            repository.recordExtensionTaken("com.app", day)
-
-            assertTrue(repository.hasTakenExtensionToday("com.app", day).first())
-            assertFalse(repository.hasTakenExtensionToday("com.app", day.plusDays(1)).first())
-            assertFalse(repository.hasTakenExtensionToday("com.other", day).first())
         }
 }

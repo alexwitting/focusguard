@@ -8,9 +8,7 @@ import com.focusguard.core.domain.usecase.pin.GetPinEnabledUseCase
 import com.focusguard.core.domain.usecase.pin.SetPinUseCase
 import com.focusguard.core.domain.usecase.pin.VerifyPinUseCase
 import com.focusguard.core.domain.usecase.settings.GetBedtimeUseCase
-import com.focusguard.core.domain.usecase.settings.GetGracePeriodEnabledUseCase
 import com.focusguard.core.domain.usecase.settings.SetBedtimeUseCase
-import com.focusguard.core.domain.usecase.settings.SetGracePeriodEnabledUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -46,14 +44,4 @@ object SettingsUseCaseModule {
         repo: PinRepository,
         clock: ClockProvider,
     ): DisablePinUseCase = DisablePinUseCase(repo, clock)
-
-    @Provides
-    fun provideGetGracePeriodEnabled(repo: SettingsRepository): GetGracePeriodEnabledUseCase = GetGracePeriodEnabledUseCase(repo)
-
-    @Provides
-    fun provideSetGracePeriodEnabled(
-        settings: SettingsRepository,
-        pin: PinRepository,
-        clock: ClockProvider,
-    ): SetGracePeriodEnabledUseCase = SetGracePeriodEnabledUseCase(settings, pin, clock)
 }

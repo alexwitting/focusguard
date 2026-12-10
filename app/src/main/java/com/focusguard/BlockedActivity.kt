@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,9 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focusguard.core.domain.model.BlockReason
-import com.focusguard.core.domain.model.ExtensionPolicy
 import com.focusguard.core.system.service.FocusGuardAccessibilityService
 import com.focusguard.core.ui.AppIconOrAvatar
 import com.focusguard.core.ui.theme.FocusGuardTheme
@@ -85,27 +82,17 @@ class BlockedActivity : ComponentActivity() {
             // Always dark: a calm, low-glare stop screen regardless of the system theme.
             FocusGuardTheme(darkTheme = true) {
                 val viewModel: BlockedViewModel = hiltViewModel()
-                val state by viewModel.state.collectAsStateWithLifecycle()
 
                 val target = blockTarget
                 LaunchedEffect(target) {
                     viewModel.initialize(target.packageName, target.reason)
-                }
-                LaunchedEffect(Unit) {
-                    viewModel.effects.collect { effect ->
-                        when (effect) {
-                            BlockedEffect.ExtensionGranted -> finish()
-                        }
-                    }
                 }
 
                 BlockedContent(
                     packageName = target.packageName,
                     label = target.label,
                     reason = target.reason,
-                    canRequestExtension = state.canRequestExtension,
                     onGoHome = ::goHome,
-                    onRequestExtension = { viewModel.requestExtension(target.packageName) },
                 )
             }
         }
@@ -170,9 +157,7 @@ private fun BlockedContent(
     packageName: String,
     label: String?,
     reason: BlockReason,
-    canRequestExtension: Boolean,
     onGoHome: () -> Unit,
-    onRequestExtension: () -> Unit,
 ) {
     val copy = blockedText(reason, label)
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -198,12 +183,14 @@ private fun BlockedContent(
                         style = MaterialTheme.typography.displaySmall,
                         textAlign = TextAlign.Center,
                     )
-                    Text(
-                        text = copy.body,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    copy.body?.let { body ->
+                        Text(
+                            text = body,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -215,13 +202,7 @@ private fun BlockedContent(
                             containerColor = MaterialTheme.colorScheme.onSurface,
                             contentColor = MaterialTheme.colorScheme.surface,
                         ),
-                ) { Text("Go home") }
-                if (canRequestExtension) {
-                    OutlinedButton(
-                        onClick = onRequestExtension,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text("Ask for ${ExtensionPolicy.MINUTES} more minutes") }
-                }
+                ) { Text(Copy.Blocked.GO_HOME) }
             }
         }
     }

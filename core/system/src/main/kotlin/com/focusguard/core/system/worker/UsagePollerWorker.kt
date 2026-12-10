@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.focusguard.core.domain.model.BlockingStrategy
 import com.focusguard.core.domain.repository.BlockRuleRepository
 import com.focusguard.core.domain.repository.UsageRepository
+import com.focusguard.core.system.Copy
 import com.focusguard.core.system.engine.UsageSessionEngine
 import com.focusguard.core.system.receiver.AccessibilityWatchdog
 import com.focusguard.core.system.usage.UsageRecorder
@@ -69,14 +70,14 @@ class UsagePollerWorker
         ) {
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Time limit warnings", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_ID, Copy.TimeLimit.CHANNEL, NotificationManager.IMPORTANCE_DEFAULT),
             )
             val notification =
                 NotificationCompat
                     .Builder(applicationContext, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle("$label")
-                    .setContentText("$remainingMinutes min left of today's limit")
+                    .setContentTitle(label)
+                    .setContentText(Copy.TimeLimit.minutesLeft(remainingMinutes))
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setAutoCancel(true)
                     .build()

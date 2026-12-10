@@ -26,7 +26,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowToast
 import java.time.DayOfWeek
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -470,45 +469,6 @@ class FocusGuardAccessibilityServiceTest : AccessibilityServiceTestBase() {
             service.onAccessibilityEvent(contentChangedEvent(ContentFilterEngine.INSTAGRAM))
 
             assertTrue(shadowOf(service).globalActionsPerformed.isEmpty())
-        }
-
-    @Test
-    fun `TimeLimit app with an extension already taken today gets the 15-minute grace`() =
-        runTest {
-            usageRepository.setTodayUsageMinutes(OTHER_APP, 65)
-            settingsRepository.recordExtensionTaken(OTHER_APP, LocalDate.now())
-            blockRuleRepository.setRules(
-                AppBlockRule(packageName = OTHER_APP, label = "Other", strategy = BlockingStrategy.TimeLimit(dailyLimitMinutes = 60)),
-            )
-            connectService()
-
-            service.onAccessibilityEvent(windowStateChangedEvent(OTHER_APP))
-
-            // 65 minutes used is under the extended 75-minute limit (60 + 15 grace), so no block.
-            awaitCondition {
-                try {
-                    verify(exactly = 1) { timeLimitScheduler.scheduleBlockIn(OTHER_APP, "Other", any(), BlockReason.TIME_LIMIT_REACHED) }
-                    true
-                } catch (_: AssertionError) {
-                    false
-                }
-            }
-            assertNull(shadowOf(service).nextStartedActivity)
-        }
-
-    @Test
-    fun `TimeLimit app at the same usage without an extension taken is blocked`() =
-        runTest {
-            usageRepository.setTodayUsageMinutes(OTHER_APP, 65)
-            blockRuleRepository.setRules(
-                AppBlockRule(packageName = OTHER_APP, label = "Other", strategy = BlockingStrategy.TimeLimit(dailyLimitMinutes = 60)),
-            )
-            connectService()
-
-            service.onAccessibilityEvent(windowStateChangedEvent(OTHER_APP))
-
-            // Same 65 minutes used, but no extension taken — the plain 60-minute limit applies.
-            awaitCondition { shadowOf(service).nextStartedActivity != null }
         }
 
     @Test

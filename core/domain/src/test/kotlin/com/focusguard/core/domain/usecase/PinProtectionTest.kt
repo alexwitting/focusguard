@@ -20,11 +20,10 @@ import com.focusguard.core.domain.usecase.pin.GetPinEnabledUseCase
 import com.focusguard.core.domain.usecase.pin.SetPinUseCase
 import com.focusguard.core.domain.usecase.pin.VerifyPinUseCase
 import com.focusguard.core.domain.usecase.settings.GetBedtimeUseCase
-import com.focusguard.core.domain.usecase.settings.GetGracePeriodEnabledUseCase
 import com.focusguard.core.domain.usecase.settings.SetBedtimeUseCase
-import com.focusguard.core.domain.usecase.settings.SetGracePeriodEnabledUseCase
 import com.focusguard.core.testing.FakeBlockRuleRepository
 import com.focusguard.core.testing.FakeClockProvider
+import com.focusguard.core.testing.FakeCooldownRepository
 import com.focusguard.core.testing.FakePinRepository
 import com.focusguard.core.testing.FakeSettingsRepository
 import com.focusguard.core.testing.FakeWebBlockRuleRepository
@@ -46,6 +45,7 @@ import java.time.LocalDateTime
 class PinProtectionTest {
     private val clock = FakeClockProvider().apply { setNow(LocalDateTime.of(2026, 1, 15, 12, 0)) }
     private val pins = FakePinRepository()
+    private val cooldowns = FakeCooldownRepository()
     private val appRules = FakeBlockRuleRepository()
     private val webRules = FakeWebBlockRuleRepository()
     private val settings = FakeSettingsRepository()
@@ -70,28 +70,23 @@ class PinProtectionTest {
         listOf(
             Change(
                 "add app rule",
-                { UpsertAppBlockRuleUseCase(appRules, pins, clock)(rule, it) },
+                { UpsertAppBlockRuleUseCase(appRules, pins, cooldowns, clock)(rule, it) },
                 { GetAllAppsWithRulesUseCase(appRules)().first().any { app -> app.rule == rule } },
             ),
             Change(
                 "add website",
-                { UpsertWebBlockRuleUseCase(webRules, pins, clock)(site, it) },
+                { UpsertWebBlockRuleUseCase(webRules, pins, cooldowns, clock)(site, it) },
                 { site in GetWebBlockRulesUseCase(webRules)().first() },
             ),
             Change(
                 "turn on a content filter",
-                { SetContentFilterUseCase(webRules, pins, clock)(ContentFilter.SHORTS, true, it) },
+                { SetContentFilterUseCase(webRules, pins, cooldowns, clock)(ContentFilter.SHORTS, true, it) },
                 { ContentFilter.SHORTS in GetContentFiltersUseCase(webRules)().first() },
             ),
             Change(
                 "set bedtime",
                 { SetBedtimeUseCase(settings, pins, clock)(bedtime, it) },
                 { GetBedtimeUseCase(settings)().first() == bedtime },
-            ),
-            Change(
-                "allow extensions",
-                { SetGracePeriodEnabledUseCase(settings, pins, clock)(true, it) },
-                { GetGracePeriodEnabledUseCase(settings)().first() },
             ),
         )
 
@@ -132,7 +127,7 @@ class PinProtectionTest {
             }
 
             clock.setNow(LocalDateTime.of(2026, 1, 15, 12, 5))
-            assertThrows<IllegalArgumentException> { UpsertAppBlockRuleUseCase(appRules, pins, clock)(rule, token) }
+            assertThrows<IllegalArgumentException> { UpsertAppBlockRuleUseCase(appRules, pins, cooldowns, clock)(rule, token) }
         }
 
     @Test
@@ -142,12 +137,12 @@ class PinProtectionTest {
             webRules.setRules(site)
             setPin("123456")
 
-            assertThrows<IllegalArgumentException> { DeleteAppBlockRuleUseCase(appRules, pins, clock)("com.app", null) }
-            assertThrows<IllegalArgumentException> { DeleteWebBlockRuleUseCase(webRules, pins, clock)("example.com", null) }
+            assertThrows<IllegalArgumentException> { DeleteAppBlockRuleUseCase(appRules, pins, cooldowns, clock)("com.app", null) }
+            assertThrows<IllegalArgumentException> { DeleteWebBlockRuleUseCase(webRules, pins, cooldowns, clock)("example.com", null) }
 
             val token = correctPinToken()
-            DeleteAppBlockRuleUseCase(appRules, pins, clock)("com.app", token)
-            DeleteWebBlockRuleUseCase(webRules, pins, clock)("example.com", token)
+            DeleteAppBlockRuleUseCase(appRules, pins, cooldowns, clock)("com.app", token)
+            DeleteWebBlockRuleUseCase(webRules, pins, cooldowns, clock)("example.com", token)
             assertTrue(GetAllAppsWithRulesUseCase(appRules)().first().isEmpty())
             assertTrue(GetWebBlockRulesUseCase(webRules)().first().isEmpty())
         }

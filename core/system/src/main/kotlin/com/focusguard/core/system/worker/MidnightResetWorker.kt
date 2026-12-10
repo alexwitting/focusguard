@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.focusguard.core.domain.model.UsageRetention
+import com.focusguard.core.domain.repository.PauseRepository
 import com.focusguard.core.domain.repository.UsageRepository
 import com.focusguard.core.domain.time.ClockProvider
 import dagger.assisted.Assisted
@@ -23,6 +24,7 @@ class MidnightResetWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val usageRepository: UsageRepository,
+        private val pauseRepository: PauseRepository,
         private val clockProvider: ClockProvider,
     ) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
@@ -30,12 +32,16 @@ class MidnightResetWorker
             // Logged rather than failed, so tonight's reschedule still happens.
             runCatching { usageRepository.pruneBefore(clockProvider.today().minusDays(UsageRetention.DAYS)) }
                 .onFailure { Log.e(TAG, "Pruning old usage history failed", it) }
+            // Pauses only matter for today's count and the 4-hour gap; two days is plenty.
+            runCatching { pauseRepository.pruneBefore(clockProvider.epochMillis() - PAUSE_HISTORY_MILLIS) }
+                .onFailure { Log.e(TAG, "Pruning old pauses failed", it) }
             scheduleNext(applicationContext)
             return Result.success()
         }
 
         companion object {
             private const val TAG = "MidnightResetWorker"
+            private const val PAUSE_HISTORY_MILLIS = 2 * 24 * 60 * 60 * 1000L
             private const val WORK_NAME = "focusguard_midnight_reset"
 
             fun scheduleIfNeeded(context: Context) {

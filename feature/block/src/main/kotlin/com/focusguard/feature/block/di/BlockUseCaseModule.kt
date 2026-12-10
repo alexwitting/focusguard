@@ -1,6 +1,7 @@
 package com.focusguard.feature.block.di
 
 import com.focusguard.core.domain.repository.BlockRuleRepository
+import com.focusguard.core.domain.repository.CooldownRepository
 import com.focusguard.core.domain.repository.PinRepository
 import com.focusguard.core.domain.repository.WebBlockRuleRepository
 import com.focusguard.core.domain.time.ClockProvider
@@ -33,34 +34,39 @@ object BlockUseCaseModule {
     fun provideUpsertAppBlockRule(
         blockRepo: BlockRuleRepository,
         pinRepo: PinRepository,
+        cooldown: CooldownRepository,
         clock: ClockProvider,
-    ): UpsertAppBlockRuleUseCase = UpsertAppBlockRuleUseCase(blockRepo, pinRepo, clock)
+    ): UpsertAppBlockRuleUseCase = UpsertAppBlockRuleUseCase(blockRepo, pinRepo, cooldown, clock)
 
     @Provides
     fun provideDeleteAppBlockRule(
         blockRepo: BlockRuleRepository,
         pinRepo: PinRepository,
+        cooldown: CooldownRepository,
         clock: ClockProvider,
-    ): DeleteAppBlockRuleUseCase = DeleteAppBlockRuleUseCase(blockRepo, pinRepo, clock)
+    ): DeleteAppBlockRuleUseCase = DeleteAppBlockRuleUseCase(blockRepo, pinRepo, cooldown, clock)
 
     @Provides
     fun provideUpsertWebBlockRule(
         webRepo: WebBlockRuleRepository,
         pinRepo: PinRepository,
+        cooldown: CooldownRepository,
         clock: ClockProvider,
-    ): UpsertWebBlockRuleUseCase = UpsertWebBlockRuleUseCase(webRepo, pinRepo, clock)
+    ): UpsertWebBlockRuleUseCase = UpsertWebBlockRuleUseCase(webRepo, pinRepo, cooldown, clock)
 
     @Provides
     fun provideDeleteWebBlockRule(
         webRepo: WebBlockRuleRepository,
         pinRepo: PinRepository,
+        cooldown: CooldownRepository,
         clock: ClockProvider,
-    ): DeleteWebBlockRuleUseCase = DeleteWebBlockRuleUseCase(webRepo, pinRepo, clock)
+    ): DeleteWebBlockRuleUseCase = DeleteWebBlockRuleUseCase(webRepo, pinRepo, cooldown, clock)
 
     @Provides
     fun provideSetContentFilter(
         webRepo: WebBlockRuleRepository,
         pinRepo: PinRepository,
+        cooldown: CooldownRepository,
         clock: ClockProvider,
-    ): SetContentFilterUseCase = SetContentFilterUseCase(webRepo, pinRepo, clock)
+    ): SetContentFilterUseCase = SetContentFilterUseCase(webRepo, pinRepo, cooldown, clock)
 }

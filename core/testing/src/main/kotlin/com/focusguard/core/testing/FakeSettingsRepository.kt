@@ -4,33 +4,11 @@ import com.focusguard.core.domain.model.TimeWindow
 import com.focusguard.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
-import java.time.LocalDate
 
 class FakeSettingsRepository : SettingsRepository {
-    private val _gracePeriodEnabled = MutableStateFlow(false)
     private val _bedtime = MutableStateFlow<TimeWindow?>(null)
-    private val _extensions = MutableStateFlow<Set<Pair<String, LocalDate>>>(emptySet())
     private val _onboardingComplete = MutableStateFlow(false)
     private val _webContentBlockingEnabled = MutableStateFlow(false)
-
-    override fun isGracePeriodEnabled(): Flow<Boolean> = _gracePeriodEnabled
-
-    override suspend fun setGracePeriodEnabled(enabled: Boolean) {
-        _gracePeriodEnabled.value = enabled
-    }
-
-    override fun hasTakenExtensionToday(
-        packageName: String,
-        date: LocalDate,
-    ): Flow<Boolean> = _extensions.map { (packageName to date) in it }
-
-    override suspend fun recordExtensionTaken(
-        packageName: String,
-        date: LocalDate,
-    ) {
-        _extensions.value = _extensions.value + (packageName to date)
-    }
 
     override fun getBedtime(): Flow<TimeWindow?> = _bedtime
 

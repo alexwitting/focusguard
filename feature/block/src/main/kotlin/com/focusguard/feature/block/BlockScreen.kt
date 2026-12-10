@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focusguard.core.domain.model.AppWithRule
 import com.focusguard.core.domain.model.BlockingStrategy
 import com.focusguard.core.domain.model.ContentFilter
+import com.focusguard.core.domain.model.PauseStatus
 import com.focusguard.core.domain.model.WebBlockRule
 import com.focusguard.core.domain.model.WebDomain
 import com.focusguard.core.ui.AppIconOrAvatar
@@ -88,6 +91,7 @@ import com.focusguard.core.ui.describeDays
 import com.focusguard.core.ui.formatClock
 import com.focusguard.core.ui.formatMinutes
 import com.focusguard.core.ui.groupedCardItem
+import kotlinx.coroutines.launch
 
 @Composable
 fun BlockScreen(modifier: Modifier = Modifier) {
@@ -104,12 +108,19 @@ fun BlockScreen(modifier: Modifier = Modifier) {
     }
 
     var strategySheetApp by remember { mutableStateOf<AppWithRule?>(null) }
+    val scope = rememberCoroutineScope()
 
     Box(modifier = modifier.windowInsetsPadding(WindowInsets.statusBars)) {
         BlockContent(
             state = state,
             onIntent = viewModel::onIntent,
-            onAppClick = { strategySheetApp = it },
+            onAppClick = { app ->
+                if (state.isLocked) {
+                    scope.launch { snackbarHostState.showSnackbar(state.cooldownNote.orEmpty()) }
+                } else {
+                    strategySheetApp = app
+                }
+            },
         )
         SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
     }
@@ -151,10 +162,10 @@ fun BlockContent(
             modifier = Modifier.padding(start = ScreenGutter, end = ScreenGutter, top = 24.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ScreenTitle(title = "Block") {
+            ScreenTitle(title = Copy.TITLE) {
                 if (state.isPinEnabled) {
                     StatusPill(
-                        text = "PIN protected",
+                        text = Copy.PIN_PROTECTED,
                         icon = Icons.Outlined.Lock,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -171,6 +182,7 @@ fun BlockContent(
                     ),
                 onSelect = { onIntent(BlockIntent.SelectTab(it)) },
             )
+            state.cooldownNote?.let { CooldownNote(it) }
         }
 
         if (state.isLoading) {
@@ -191,15 +203,16 @@ fun BlockContent(
                         )
                     BlockTab.WEBSITES ->
                         WebsitesTab(
-                            webRules = state.webRules,
-                            showScanPrompt = state.websitesUnprotected,
+                            state = state,
                             onEnableScan = { onIntent(BlockIntent.EnableBrowserScan) },
                             onAdd = { domain, subdomains -> onIntent(BlockIntent.AddWebRule(domain, subdomains)) },
                             onDelete = { onIntent(BlockIntent.RemoveWebRule(it)) },
+                            onPause = { onIntent(BlockIntent.PauseWebsite(it)) },
                         )
                     BlockTab.CONTENT ->
                         ContentTab(
                             activeFilters = state.activeFilters,
+                            locked = state.isLocked,
                             onToggle = { filter, enabled ->
                                 onIntent(BlockIntent.ToggleContentFilter(filter, enabled))
                             },
@@ -284,23 +297,23 @@ private fun AppsTab(
 
         when {
             isSearching && state.filteredApps.isEmpty() ->
-                item(key = "no_results") { EmptyMessage("No results for \"${state.searchQuery}\"") }
+                item(key = "no_results") { EmptyMessage(Copy.Apps.noResults(state.searchQuery)) }
 
             !isSearching && state.apps.isEmpty() ->
-                item(key = "no_apps") { EmptyMessage("No apps found") }
+                item(key = "no_apps") { EmptyMessage(Copy.Apps.NO_APPS) }
 
             isSearching -> appGroup(state.filteredApps, state.usageByPackage, onAppClick, keyPrefix = "s_")
 
             else -> {
                 val ruled = state.blockedApps
                 if (ruled.isNotEmpty()) {
-                    item(key = "h_rules") { GroupLabel("Rules · ${ruled.size}") }
+                    item(key = "h_rules") { GroupLabel(Copy.Apps.rules(ruled.size)) }
                     appGroup(ruled, state.usageByPackage, onAppClick, keyPrefix = "r_")
                     item(key = "gap") { Spacer(Modifier.height(20.dp)) }
                 }
-                item(key = "h_other") { GroupLabel(if (ruled.isEmpty()) "All apps" else "Other apps") }
+                item(key = "h_other") { GroupLabel(if (ruled.isEmpty()) Copy.Apps.ALL_APPS else Copy.Apps.OTHER_APPS) }
                 if (state.unblockedApps.isEmpty()) {
-                    item(key = "all_ruled") { EmptyMessage("Every app has a rule") }
+                    item(key = "all_ruled") { EmptyMessage(Copy.Apps.EVERY_APP_HAS_RULE) }
                 } else {
                     appGroup(state.unblockedApps, state.usageByPackage, onAppClick, keyPrefix = "o_")
                 }
@@ -332,13 +345,13 @@ private fun SearchField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("Search apps") },
+        placeholder = { Text(Copy.Apps.SEARCH) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon =
             if (query.isNotEmpty()) {
                 {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        Icon(Icons.Default.Close, contentDescription = Copy.Apps.CLEAR_SEARCH)
                     }
                 }
             } else {
@@ -381,7 +394,7 @@ private fun AppRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = if (rule == null) "Add rule" else "Edit rule", onClick = onClick)
+                .clickable(onClickLabel = if (rule == null) Copy.Apps.ADD_RULE else Copy.Apps.EDIT_RULE, onClick = onClick)
                 .heightIn(min = 64.dp)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -431,25 +444,28 @@ private fun ruleDetail(
     usedMinutes: Int?,
 ): RuleDetail? =
     when (strategy) {
-        null -> usedMinutes?.takeIf { it > 0 }?.let { RuleDetail("${formatMinutes(it)} today") }
-        is BlockingStrategy.AlwaysBlock -> RuleDetail("Blocked all day")
+        null -> usedMinutes?.takeIf { it > 0 }?.let { RuleDetail(Copy.Apps.usedToday(formatMinutes(it))) }
+        is BlockingStrategy.AlwaysBlock -> RuleDetail(Copy.Apps.BLOCKED_ALL_DAY)
         is BlockingStrategy.TimeLimit -> {
             val limit = strategy.dailyLimitMinutes
             when {
-                usedMinutes == null -> RuleDetail("${formatMinutes(limit)} / day")
-                usedMinutes >= limit -> RuleDetail("Limit reached · ${formatMinutes(limit)} / day", alert = true)
-                else -> RuleDetail("${formatMinutes(limit)} / day · ${formatMinutes(limit - usedMinutes)} left")
+                usedMinutes == null -> RuleDetail(Copy.Apps.perDay(formatMinutes(limit)))
+                usedMinutes >= limit -> RuleDetail(Copy.Apps.limitReached(formatMinutes(limit)), alert = true)
+                else -> RuleDetail(Copy.Apps.perDayLeft(formatMinutes(limit), formatMinutes(limit - usedMinutes)))
             }
         }
         is BlockingStrategy.ScheduledBlock -> {
             val first = strategy.windows.firstOrNull()
             if (first == null) {
-                RuleDetail("No allowed hours")
+                RuleDetail(Copy.Apps.NO_ALLOWED_HOURS)
             } else {
-                val more = if (strategy.windows.size > 1) " +${strategy.windows.size - 1}" else ""
                 RuleDetail(
-                    "Allowed ${formatClock(first.startHour, first.startMinute)}–" +
-                        "${formatClock(first.endHour, first.endMinute)} · ${describeDays(first.days)}$more",
+                    Copy.Apps.allowed(
+                        start = formatClock(first.startHour, first.startMinute),
+                        end = formatClock(first.endHour, first.endMinute),
+                        days = describeDays(first.days),
+                        more = strategy.windows.size - 1,
+                    ),
                 )
             }
         }
@@ -460,11 +476,11 @@ private fun StrategyChip(strategy: BlockingStrategy) {
     val (text, container, content) =
         when (strategy) {
             is BlockingStrategy.AlwaysBlock ->
-                Triple("Always", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                Triple(Copy.Apps.BADGE_ALWAYS, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
             is BlockingStrategy.TimeLimit ->
-                Triple("Limit", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                Triple(Copy.Apps.BADGE_LIMIT, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
             is BlockingStrategy.ScheduledBlock ->
-                Triple("Schedule", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                Triple(Copy.Apps.BADGE_HOURS, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
         }
     Text(
         text = text,
@@ -482,21 +498,24 @@ private fun StrategyChip(strategy: BlockingStrategy) {
 
 @Composable
 private fun WebsitesTab(
-    webRules: List<WebBlockRule>,
-    showScanPrompt: Boolean,
+    state: BlockState,
     onEnableScan: () -> Unit,
     onAdd: (domain: String, blockSubdomains: Boolean) -> Unit,
     onDelete: (String) -> Unit,
+    onPause: (String) -> Unit,
 ) {
+    val webRules = state.webRules
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = ScreenGutter, end = ScreenGutter, bottom = 24.dp),
     ) {
-        item(key = "add") {
-            AddWebsiteCard(onAdd = onAdd)
-            Spacer(Modifier.height(20.dp))
+        if (!state.isLocked) {
+            item(key = "add") {
+                AddWebsiteCard(onAdd = onAdd)
+                Spacer(Modifier.height(20.dp))
+            }
         }
-        if (showScanPrompt) {
+        if (state.websitesUnprotected) {
             item(key = "scan_prompt") {
                 BrowserScanPrompt(onEnable = onEnableScan)
                 Spacer(Modifier.height(20.dp))
@@ -505,15 +524,22 @@ private fun WebsitesTab(
         if (webRules.isEmpty()) {
             item(key = "empty") {
                 Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                    EmptyState(title = "No websites blocked yet", icon = Icons.Outlined.Language)
+                    EmptyState(title = Copy.Websites.NO_WEBSITES, icon = Icons.Outlined.Language)
                 }
             }
         } else {
-            item(key = "h_sites") { GroupLabel("Blocked sites · ${webRules.size}") }
+            item(key = "h_sites") { GroupLabel(Copy.Websites.blockedSites(webRules.size)) }
             itemsIndexed(webRules, key = { _, rule -> rule.domain }) { index, rule ->
                 Column(Modifier.groupedCardItem(isFirst = index == 0, isLast = index == webRules.lastIndex)) {
                     if (index > 0) RowDivider(Modifier.padding(start = 64.dp, end = 16.dp))
-                    WebRuleRow(rule = rule, onDelete = { onDelete(rule.domain) })
+                    WebRuleRow(
+                        rule = rule,
+                        pauseStatus = state.pauseStatus(rule.domain),
+                        pauseLabel = state.pauseLabel(rule.domain),
+                        locked = state.isLocked,
+                        onDelete = { onDelete(rule.domain) },
+                        onPause = { onPause(rule.domain) },
+                    )
                 }
             }
         }
@@ -534,13 +560,7 @@ private fun BrowserScanPrompt(onEnable: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(Icons.Outlined.Language, contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text("These sites aren't blocked yet", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Turn on the browser scan to block them.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            Text(Copy.Websites.SCAN_OFF, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Button(
                 onClick = onEnable,
                 colors =
@@ -548,7 +568,7 @@ private fun BrowserScanPrompt(onEnable: () -> Unit) {
                         containerColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.tertiaryContainer,
                     ),
-            ) { Text("Turn on") }
+            ) { Text(Copy.Websites.TURN_ON) }
         }
     }
 }
@@ -570,8 +590,6 @@ private fun AddWebsiteCard(onAdd: (domain: String, blockSubdomains: Boolean) -> 
     }
 
     FocusCard {
-        Text("Block a website", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             OutlinedTextField(
                 value = domain,
@@ -579,10 +597,10 @@ private fun AddWebsiteCard(onAdd: (domain: String, blockSubdomains: Boolean) -> 
                     domain = it
                     domainError = false
                 },
-                placeholder = { Text("e.g. instagram.com") },
+                placeholder = { Text(Copy.Websites.PLACEHOLDER) },
                 singleLine = true,
                 isError = domainError,
-                supportingText = if (domainError) ({ Text("Enter a domain like instagram.com") }) else null,
+                supportingText = if (domainError) ({ Text(Copy.Websites.INVALID_DOMAIN) }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 shape = MaterialTheme.shapes.medium,
@@ -590,7 +608,7 @@ private fun AddWebsiteCard(onAdd: (domain: String, blockSubdomains: Boolean) -> 
                 modifier = Modifier.weight(1f),
             )
             Button(onClick = ::submit, modifier = Modifier.height(56.dp), shape = MaterialTheme.shapes.medium) {
-                Text("Block")
+                Text(Copy.Websites.BLOCK)
             }
         }
         Row(
@@ -602,7 +620,7 @@ private fun AddWebsiteCard(onAdd: (domain: String, blockSubdomains: Boolean) -> 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(checked = blockSubdomains, onCheckedChange = null, modifier = Modifier.padding(12.dp))
-            Text("Include subdomains (m., www., …)", style = MaterialTheme.typography.bodyMedium)
+            Text(Copy.Websites.INCLUDE_SUBDOMAINS, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -610,7 +628,11 @@ private fun AddWebsiteCard(onAdd: (domain: String, blockSubdomains: Boolean) -> 
 @Composable
 private fun WebRuleRow(
     rule: WebBlockRule,
+    pauseStatus: PauseStatus,
+    pauseLabel: String?,
+    locked: Boolean,
     onDelete: () -> Unit,
+    onPause: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 4.dp),
@@ -631,13 +653,49 @@ private fun WebRuleRow(
         Column(Modifier.weight(1f)) {
             Text(rule.domain, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (rule.blockSubdomains) "Includes subdomains" else "This domain only",
+                pauseLabel ?: if (rule.blockSubdomains) Copy.Websites.INCLUDES_SUBDOMAINS else Copy.Websites.THIS_DOMAIN_ONLY,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color =
+                    if (pauseStatus is PauseStatus.Active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
         }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Default.Close, contentDescription = "Remove ${rule.domain}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // No gap between the two buttons: their own touch padding already spaces the icons.
+        Row {
+            if (pauseStatus == PauseStatus.Available) {
+                IconButton(onClick = onPause) {
+                    Icon(Icons.Outlined.Pause, contentDescription = Copy.Websites.pause(rule.domain), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (!locked) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Close, contentDescription = Copy.Websites.remove(rule.domain), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** Says the block list is locked by cooldown, with the switch-off countdown when one is running. */
+@Composable
+private fun CooldownNote(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -650,8 +708,7 @@ private fun BlockPinDialog(
     onIntent: (BlockIntent) -> Unit,
 ) {
     PinEntrySheet(
-        title = "Enter your PIN",
-        subtitle = "Needed to change your block list",
+        title = Copy.ENTER_PIN,
         value = state.pinInput,
         error = state.pinError,
         onDigit = { digit -> onIntent(BlockIntent.PinInputChanged(state.pinInput + digit)) },
@@ -670,19 +727,19 @@ private fun BlockPinDialog(
 private data class FilterInfo(
     val filter: ContentFilter,
     val title: String,
-    val subtitle: String,
 )
 
 private val CONTENT_FILTERS =
     listOf(
-        FilterInfo(ContentFilter.REELS, "Instagram Reels", "Closes the Reels tab and feed"),
-        FilterInfo(ContentFilter.SHORTS, "YouTube Shorts", "Closes Shorts, keeps regular videos"),
-        FilterInfo(ContentFilter.TIKTOK_FYP, "TikTok For You", "Closes the For You feed"),
+        FilterInfo(ContentFilter.REELS, Copy.Content.REELS),
+        FilterInfo(ContentFilter.SHORTS, Copy.Content.SHORTS),
+        FilterInfo(ContentFilter.TIKTOK_FYP, Copy.Content.TIKTOK),
     )
 
 @Composable
 private fun ContentTab(
     activeFilters: Set<ContentFilter>,
+    locked: Boolean,
     onToggle: (ContentFilter, Boolean) -> Unit,
 ) {
     LazyColumn(
@@ -697,7 +754,7 @@ private fun ContentTab(
                 modifier =
                     Modifier
                         .clip(MaterialTheme.shapes.large)
-                        .toggleable(value = checked, role = Role.Switch) { onToggle(info.filter, it) },
+                        .toggleable(value = checked, enabled = !locked, role = Role.Switch) { onToggle(info.filter, it) },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(
@@ -709,11 +766,8 @@ private fun ContentTab(
                     ) {
                         Icon(Icons.Outlined.SmartDisplay, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(info.title, style = MaterialTheme.typography.titleMedium)
-                        Text(info.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = checked, onCheckedChange = null)
+                    Text(info.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = checked, onCheckedChange = null, enabled = !locked)
                 }
             }
         }

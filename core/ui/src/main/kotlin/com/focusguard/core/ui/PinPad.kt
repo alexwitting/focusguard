@@ -118,7 +118,7 @@ fun PinPad(
                                     enabled = value.isNotEmpty(),
                                     modifier = Modifier.size(KEY_SIZE),
                                 ) {
-                                    Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = "Delete", modifier = Modifier.size(26.dp))
+                                    Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = Copy.Pin.DELETE, modifier = Modifier.size(26.dp))
                                 }
                             else ->
                                 DigitKey(digit = key) {
@@ -144,7 +144,7 @@ private fun PinDots(
 ) {
     val color = if (isError) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
     Row(
-        modifier = modifier.semantics { contentDescription = "$filled of $PIN_LENGTH digits entered" },
+        modifier = modifier.semantics { contentDescription = Copy.Pin.digitsEntered(filled, PIN_LENGTH) },
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         repeat(PIN_LENGTH) { index ->

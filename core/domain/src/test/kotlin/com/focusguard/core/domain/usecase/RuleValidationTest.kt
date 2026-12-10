@@ -7,6 +7,7 @@ import com.focusguard.core.domain.usecase.block.UpsertAppBlockRuleUseCase
 import com.focusguard.core.domain.usecase.settings.SetBedtimeUseCase
 import com.focusguard.core.testing.FakeBlockRuleRepository
 import com.focusguard.core.testing.FakeClockProvider
+import com.focusguard.core.testing.FakeCooldownRepository
 import com.focusguard.core.testing.FakePinRepository
 import com.focusguard.core.testing.FakeSettingsRepository
 import kotlinx.coroutines.flow.first
@@ -21,9 +22,10 @@ import org.junit.jupiter.api.assertThrows
 class RuleValidationTest {
     private val clock = FakeClockProvider()
     private val pins = FakePinRepository()
+    private val cooldowns = FakeCooldownRepository()
     private val rules = FakeBlockRuleRepository()
     private val settings = FakeSettingsRepository()
-    private val upsertRule = UpsertAppBlockRuleUseCase(rules, pins, clock)
+    private val upsertRule = UpsertAppBlockRuleUseCase(rules, pins, cooldowns, clock)
     private val setBedtime = SetBedtimeUseCase(settings, pins, clock)
 
     @Test

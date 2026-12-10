@@ -1,6 +1,7 @@
 package com.focusguard
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -30,6 +33,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.focusguard.core.system.cooldown.CooldownPauseNotifier
 import com.focusguard.core.system.worker.MidnightResetWorker
 import com.focusguard.core.system.worker.UsagePollerWorker
 import com.focusguard.core.ui.theme.FocusGuardTheme
@@ -47,8 +51,12 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    // A screen a notification asked to open; cleared once it has been opened.
+    private var openRequest by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openRequest = intent?.getStringExtra(CooldownPauseNotifier.EXTRA_OPEN)
         MidnightResetWorker.scheduleIfNeeded(applicationContext)
         UsagePollerWorker.schedule(applicationContext)
         enableEdgeToEdge()
@@ -88,6 +96,15 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(showBottomBar) {
                     if (showBottomBar && needsNotificationPermission()) {
                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                LaunchedEffect(openRequest, showBottomBar) {
+                    if (showBottomBar && openRequest == CooldownPauseNotifier.OPEN_SETTINGS) {
+                        openRequest = null
+                        navController.navigate(SettingsRoute) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
 
@@ -164,6 +181,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRequest = intent.getStringExtra(CooldownPauseNotifier.EXTRA_OPEN)
     }
 
     private fun needsNotificationPermission(): Boolean =

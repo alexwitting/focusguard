@@ -21,6 +21,6 @@ interface UsageRepository {
 
     suspend fun recordUsageSession(record: AppUsageRecord)
 
-    /** Deletes usage sessions, blocked attempts and extension records dated before [date]. */
+    /** Deletes usage sessions and blocked attempts dated before [date]. */
     suspend fun pruneBefore(date: LocalDate)
 }

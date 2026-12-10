@@ -7,7 +7,11 @@ import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.focusguard.core.domain.model.WebBlockRule
+import com.focusguard.core.domain.model.WebsitePause
 import com.focusguard.core.domain.repository.WebBlockRuleRepository
+import com.focusguard.core.domain.time.ClockProvider
+import com.focusguard.core.domain.usecase.pause.GetWebsitePausesUseCase
+import com.focusguard.core.system.Copy
 import com.focusguard.core.system.engine.ContentFilterEngine
 import com.focusguard.core.system.engine.DnsFilterEngine
 import dagger.hilt.android.AndroidEntryPoint
@@ -46,8 +50,13 @@ class DnsVpnService : android.net.VpnService() {
 
     @Inject lateinit var contentFilterEngine: ContentFilterEngine
 
+    @Inject lateinit var getWebsitePauses: GetWebsitePausesUseCase
+
+    @Inject lateinit var clockProvider: ClockProvider
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rulesCache = AtomicReference<List<WebBlockRule>>(emptyList())
+    private val pausesCache = AtomicReference<List<WebsitePause>>(emptyList())
     private var tunInterface: ParcelFileDescriptor? = null
 
     /** Owns one running tunnel's coroutines, so stopping it leaves the service scope intact. */
@@ -99,7 +108,7 @@ class DnsVpnService : android.net.VpnService() {
                     .setMtu(1500)
                     // Blocking reads: the loop sleeps until a packet arrives.
                     .setBlocking(true)
-                    .setSession("FocusGuard")
+                    .setSession(Copy.Vpn.SESSION)
                     .establish()
             }.onFailure { Log.e(TAG, "VPN establish() failed", it) }.getOrNull()
 
@@ -121,6 +130,11 @@ class DnsVpnService : android.net.VpnService() {
                 webRules.filter { it.enabled } + contentFilterEngine.dnsRulesFor(activeFilters)
             }.catch { Log.e(TAG, "Loading block rules failed", it) }
                 .collect { combinedRules -> rulesCache.set(combinedRules) }
+        }
+        sessionScope.launch {
+            getWebsitePauses()
+                .catch { Log.e(TAG, "Loading pauses failed", it) }
+                .collect { pausesCache.set(it) }
         }
         sessionScope.launch { runDnsLoop(pfd, sessionScope) }
     }
@@ -190,12 +204,25 @@ class DnsVpnService : android.net.VpnService() {
             val question = query.question ?: return null
             val hostname = question.name.toString().trimEnd('.')
 
-            if (dnsFilterEngine.shouldBlock(hostname, rulesCache.get())) {
+            if (dnsFilterEngine.shouldBlock(hostname, activeRules())) {
                 buildNxdomainResponse(packet, ihl, query)
             } else {
                 forwardQuery(packet, ihl, dnsPayload)
             }
         }.getOrNull()
+    }
+
+    /** The block rules minus websites paused right now; checked per lookup so pauses end on time. */
+    private fun activeRules(): List<WebBlockRule> {
+        val now = clockProvider.epochMillis()
+        val paused =
+            pausesCache
+                .get()
+                .filter { it.isActiveAt(now) }
+                .map { it.domain }
+                .toSet()
+        val rules = rulesCache.get()
+        return if (paused.isEmpty()) rules else rules.filter { it.domain !in paused }
     }
 
     private fun buildNxdomainResponse(
@@ -290,13 +317,12 @@ class DnsVpnService : android.net.VpnService() {
         val channelId = "focusguard_vpn"
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(
-                NotificationChannel(channelId, "Website blocking", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(channelId, Copy.Vpn.CHANNEL, NotificationManager.IMPORTANCE_LOW),
             )
         return Notification
             .Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("FocusGuard")
-            .setContentText("Website blocking is active")
+            .setContentTitle(Copy.Vpn.RUNNING)
             .setOngoing(true)
             .build()
     }

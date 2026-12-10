@@ -2,12 +2,10 @@ package com.focusguard.core.data.local.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.focusguard.core.data.local.entity.AppUsageSessionEntity
 import com.focusguard.core.data.local.entity.BlockedAttemptEntity
-import com.focusguard.core.data.local.entity.ExtensionRecordEntity
 import kotlinx.coroutines.flow.Flow
 
 data class DailyUsageSummaryRow(
@@ -95,34 +93,16 @@ interface UsageDao {
     @Insert
     suspend fun insertBlockedAttempt(entity: BlockedAttemptEntity)
 
-    @Query(
-        """
-        SELECT COUNT(*) FROM extension_records
-        WHERE packageName = :packageName AND date = :epochDay
-    """,
-    )
-    fun countExtension(
-        packageName: String,
-        epochDay: Long,
-    ): Flow<Int>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun recordExtension(entity: ExtensionRecordEntity)
-
     @Query("DELETE FROM app_usage_sessions WHERE date < :beforeEpochDay")
     suspend fun deleteSessionsBefore(beforeEpochDay: Long): Int
 
     @Query("DELETE FROM blocked_attempts WHERE date < :beforeEpochDay")
     suspend fun deleteBlockedAttemptsBefore(beforeEpochDay: Long): Int
 
-    @Query("DELETE FROM extension_records WHERE date < :beforeEpochDay")
-    suspend fun deleteExtensionsBefore(beforeEpochDay: Long): Int
-
-    /** Deletes sessions, blocked attempts and extension records dated before [beforeEpochDay]. */
+    /** Deletes sessions and blocked attempts dated before [beforeEpochDay]. */
     @Transaction
     suspend fun pruneBefore(beforeEpochDay: Long) {
         deleteSessionsBefore(beforeEpochDay)
         deleteBlockedAttemptsBefore(beforeEpochDay)
-        deleteExtensionsBefore(beforeEpochDay)
     }
 }

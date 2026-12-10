@@ -82,6 +82,7 @@ UI (Compose)  →Intent→  ViewModel  →  UseCases  →  Repository interfaces
 - No LiveData anywhere.
 - All blocking decision logic lives in pure-Kotlin engine classes (`AppBlockingEngine`, `DnsFilterEngine`), never directly in `AccessibilityService` or `VpnService`.
 - **Error handling:** mutation methods wrap the call in `runCatching { ... }.onSuccess { }.onFailure { Log.e(TAG, "...", it); emit(Effect.ShowSnackbar(...)) }`. A `combine(...).collect { }` in `init` that drives the screen's primary state should have a `.catch { }` upstream of `collect` — an uncaught exception there silently ends the flow forever (the screen freezes with no further updates and no error shown), not just for that one tick. See `SystemHealthRepositoryImpl`'s polling loops for the same reasoning applied to a repository-level `flow { while (true) { ... } }`.
+- **UI text:** every string a user can see lives in its module's `Copy` object (`Copy.kt` at the module's root package), grouped by screen, with functions for text that takes values. Screens, ViewModels, notifications and states reference `Copy`, never a literal. Keep the text short, without "you"/"your", and drop subtitles that repeat what the screen already shows. `Copy` objects are excluded from coverage.
 - **Time/date access:** business logic never calls `LocalDate.now()` / `LocalDateTime.now()` / `System.currentTimeMillis()` directly — inject `ClockProvider` (`:core:domain/time/ClockProvider.kt`) instead, and use `FakeClockProvider` (`:core:testing`) in tests. This keeps date-dependent behavior such as midnight rollover testable (see `BlockViewModel.dateTicker()`). The two sanctioned exceptions are pure UI display code (e.g. a Composable just rendering "today's date") and one-shot alarm-scheduling math that's about real wall-clock time by definition (`MidnightResetWorker`'s next-midnight delay calculation).
 
 ## Convention Plugins (build-logic)
@@ -108,6 +109,8 @@ Defined in `:core:domain/src/main/kotlin/com/focusguard/core/domain/`:
 - `ContentFilter` — enum: `REELS`, `SHORTS`, `TIKTOK_FYP`
 - `BlockDecision` — sealed: `Allow` or `Block(BlockReason)`
 - `PinVerificationToken` — `issuedAt: Instant`, 5-min expiry, `isValidAt(now)` (callers pass `ClockProvider` time)
+- `CooldownState` — on/off plus a pending 24-hour switch-off; `isLockedAt(now)` (see Cooldown gate below)
+- `WebsitePause` + `PausePolicy` — per-website pauses: preset lengths, 2 a day, a 4-hour gap; `PausePolicy.statusOf` gives each site's `PauseStatus`
 - `AppWithRule`, `AppUsageSummary`, `DailyTotal`, `PermissionsHealth`, `SystemHealth`
 
 Also in `:core:domain` but not a data model — `ClockProvider` (`time/ClockProvider.kt`): the current-time seam described under Architecture — MVI above.
@@ -118,11 +121,14 @@ Also in `:core:domain` but not a data model — `ClockProvider` (`time/ClockProv
 - `RepositoryModule` — one `@Binds @Singleton` per repository interface, including `ClockProvider` (bound to `SystemClockProvider`).
 - `SystemServiceModule` — raw Android system-service `@Provides` functions that aren't repository- or persistence-shaped (e.g. `PackageManager`).
 - Each feature module owns its own `di/<Feature>UseCaseModule.kt` with one `@Provides` per UseCase it needs, constructed from repository interfaces (and `ClockProvider` where relevant) — UseCases themselves are plain classes, not `@Inject`-constructed, so they're wired explicitly here rather than relying on Hilt's constructor injection.
-- `:app`-only UseCases (e.g. `RequestExtensionUseCase`, used by `BlockedViewModel`) get their own small module under `app/.../di/` following the same one-module-per-concern pattern rather than being bolted onto an unrelated module.
 
 ## PIN Gate Pattern
 
 All UseCase mutations that modify rules accept `token: PinVerificationToken?`. The token is issued by `VerifyPinUseCase` after a correct PIN entry and is valid for 5 minutes. When PIN is disabled, `token` may be null. The gate check is in the domain layer, not UI.
+
+## Cooldown Gate
+
+Use cases that change the block list (app rules, websites, content filters) or the pause length setting call `cooldownRepository.requireUnlocked(clock)` first, which throws `CooldownLockedException` while cooldown is on. ViewModels check `isLocked` before asking for the PIN, so a locked change never opens the PIN prompt. Bedtime and the PIN aren't locked, and pausing a website works under cooldown. `CooldownPauseCoordinator` (`:core:system/cooldown`) completes the 24-hour switch-off, arms the switch-off and pause-end alarms, shows the countdown notifications, and restarts the wait when the clock jumps forward. The full behaviour is in `docs/cooldown-and-pause.md`.
 
 ## Tech Stack
 

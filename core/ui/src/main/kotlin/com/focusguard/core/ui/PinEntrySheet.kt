@@ -25,7 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * Bottom sheet for every PIN prompt in the app: lock icon, [title] and [subtitle], then the
+ * Bottom sheet for every PIN prompt in the app: lock icon, [title] and an optional [subtitle], then the
  * shared [PinPad]. Submits on its own once six digits are in ([onSubmit]); the caller clears the
  * input and sets [error] when the PIN is wrong.
  */
@@ -33,13 +33,13 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PinEntrySheet(
     title: String,
-    subtitle: String,
     value: String,
     error: String?,
     onDigit: (Char) -> Unit,
     onDelete: () -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
+    subtitle: String? = null,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -61,12 +61,14 @@ fun PinEntrySheet(
                 Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
             PinPad(
                 value = value,
                 error = error,
@@ -78,7 +80,7 @@ fun PinEntrySheet(
             TextButton(
                 onClick = onDismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-            ) { Text("Cancel") }
+            ) { Text(Copy.CANCEL) }
         }
     }
 }

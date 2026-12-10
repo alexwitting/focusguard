@@ -14,19 +14,10 @@ internal fun PinDialog(
 ) {
     val (title, subtitle) =
         when (state.pinStep) {
-            PinStep.VerifyOld ->
-                "Enter your PIN" to
-                    when (state.pendingPinAction) {
-                        PinAction.Change -> "Then you can choose a new one"
-                        PinAction.Disable -> "To turn off PIN lock"
-                        PinAction.SaveBedtime -> "To save your bedtime"
-                        PinAction.ClearBedtime -> "To turn off bedtime"
-                        PinAction.SetGracePeriod -> "To change the time-limit extension"
-                        PinAction.None -> "Needed to change your rules"
-                    }
-            PinStep.EnterNew -> "Choose a PIN" to "6 digits. You'll need it to change any rule."
-            PinStep.ConfirmNew -> "Enter it again" to "Confirm your new PIN"
-            PinStep.Hidden -> "" to ""
+            PinStep.VerifyOld -> Copy.Pin.ENTER to null
+            PinStep.EnterNew -> Copy.Pin.NEW to Copy.Pin.NEW_HINT
+            PinStep.ConfirmNew -> Copy.Pin.CONFIRM to null
+            PinStep.Hidden -> "" to null
         }
 
     PinEntrySheet(

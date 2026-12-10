@@ -64,9 +64,9 @@ internal fun BedtimeDialog(
                     Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 Column {
-                    Text("Bedtime", style = MaterialTheme.typography.titleLarge)
+                    Text(Copy.Bedtime.ROW, style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Every app with a rule is blocked during these hours",
+                        Copy.Bedtime.DIALOG_SUBTITLE,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -76,14 +76,14 @@ internal fun BedtimeDialog(
             FocusCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TimeField(
-                        label = "Starts",
+                        label = Copy.Bedtime.STARTS,
                         hour = edit.startHour,
                         minute = edit.startMinute,
                         onTimeChange = { h, m -> onIntent(SettingsIntent.BedtimeStartChanged(h, m)) },
                         modifier = Modifier.weight(1f),
                     )
                     TimeField(
-                        label = "Ends",
+                        label = Copy.Bedtime.ENDS,
                         hour = edit.endHour,
                         minute = edit.endMinute,
                         onTimeChange = { h, m -> onIntent(SettingsIntent.BedtimeEndChanged(h, m)) },
@@ -107,7 +107,7 @@ internal fun BedtimeDialog(
                 Spacer(Modifier.height(14.dp))
                 RowDivider()
                 Spacer(Modifier.height(14.dp))
-                SectionLabel("Nights")
+                SectionLabel(Copy.Bedtime.NIGHTS)
                 Spacer(Modifier.height(10.dp))
                 DayOfWeekPicker(
                     selected = edit.days,
@@ -135,7 +135,7 @@ internal fun BedtimeDialog(
                             containerColor = MaterialTheme.colorScheme.onSurface,
                             contentColor = MaterialTheme.colorScheme.surface,
                         ),
-                ) { Text("Save bedtime") }
+                ) { Text(Copy.Bedtime.SAVE) }
                 if (state.bedtime != null) {
                     TextButton(
                         onClick = {
@@ -144,7 +144,7 @@ internal fun BedtimeDialog(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
-                    ) { Text("Turn off bedtime") }
+                    ) { Text(Copy.Bedtime.TURN_OFF) }
                 }
             }
         }

@@ -8,7 +8,8 @@ import org.gradle.kotlin.dsl.configure
  * - Hilt/Dagger and Room generated code, and DI `@Module` classes;
  * - Compose UI (screens, dialogs, sheets, `@Composable` functions), Activities and the
  *   Application, which need instrumented UI tests;
- * - UI-only data holders listed below.
+ * - UI-only data holders listed below;
+ * - each module's `Copy` object, which only holds text.
  * Accessibility and VPN services are still measured; they have Robolectric tests.
  */
 class KoverConventionPlugin : Plugin<Project> {
@@ -55,6 +56,8 @@ class KoverConventionPlugin : Plugin<Project> {
                                 "*.HealthItem\$*",
                                 "*.BlockTarget",
                                 "*.BlockTarget\$*",
+                                "*.Copy",
+                                "*.Copy\$*",
                             )
                             annotatedBy("androidx.compose.runtime.Composable")
                         }
